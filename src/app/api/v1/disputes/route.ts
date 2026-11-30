@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { openDispute, listDisputes, DisputeStatus } from '@/lib/services/dispute-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const openDisputeSchema = z.object({
   paymentId: z.string().uuid(),
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error opening dispute:', error);
     return NextResponse.json(
-      { error: 'Failed to open dispute', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to open dispute', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -81,7 +82,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing disputes:', error);
     return NextResponse.json(
-      { error: 'Failed to list disputes', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list disputes', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

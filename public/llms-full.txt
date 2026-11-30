@@ -118,6 +118,7 @@ Cards are tokenised via hosted registration checkout — ZeePay stores only a pr
 - `POST /subscriptions` — `{ "planId", "customerReference", ... }` → customer approves a mandate once.
 - `POST /subscriptions/{id}/approve` — link the approved mandate.
 - `GET|PATCH /subscriptions/{id}` · `POST /subscriptions/{id}` cancel.
+- `GET /subscriptions/{id}/charges` — billing history: every auto-deduct attempt with the linked payment's status, attempt number, billing period and error.
 - ZeePay debits automatically each cycle via `POST /subscriptions/process-due` (cron, `CRON_SECRET`).
 
 Recurring reality check: cards (ZimSwitch `registrationId`) debit silently — true merchant-initiated transactions, occasional issuer 3DS step-up. Mobile money auto-deduct works but the subscriber still approves each debit by PIN prompt.

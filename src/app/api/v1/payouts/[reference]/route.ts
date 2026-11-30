@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { getPayout } from '@/lib/services/payout-service';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * GET /api/v1/payouts/:reference
@@ -25,7 +26,7 @@ export async function GET(
     return NextResponse.json(payout);
   } catch (error) {
     return NextResponse.json(
-      { error: 'Payout not found', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Payout not found', message: publicErrorMessage(error) },
       { status: 404 }
     );
   }

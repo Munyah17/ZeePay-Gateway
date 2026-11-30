@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { createPayment, chargeSavedPaymentMethod, listPayments } from '@/lib/services/payment-service';
 import { getProduct } from '@/lib/services/product-service';
+import { rateLimit, rateLimitExceeded } from '@/lib/security/rate-limit';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 // Validation schema for creating a payment
 const createPaymentSchema = z.object({
@@ -45,6 +47,12 @@ export async function POST(request: NextRequest) {
   }
 
   const { merchantId, environment } = authResult;
+
+  const rl = rateLimit(`payments:${merchantId}`, 120, 60_000);
+  if (!rl.ok) {
+    const r = rateLimitExceeded(rl.retryAfterSec);
+    return NextResponse.json(r.body, { status: r.status, headers: r.headers });
+  }
 
   // Parse and validate request body
   const body = await request.json();
@@ -138,7 +146,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error creating payment:', error);
     return NextResponse.json(
-      { error: 'Failed to create payment', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to create payment', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -177,7 +185,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing payments:', error);
     return NextResponse.json(
-      { error: 'Failed to list payments', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list payments', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

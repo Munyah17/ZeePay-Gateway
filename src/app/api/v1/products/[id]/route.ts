@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { getProduct, updateProduct } from '@/lib/services/product-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const updateProductSchema = z.object({
   name: z.string().min(1).max(255).optional(),
@@ -39,7 +40,7 @@ export async function GET(
     return NextResponse.json(product);
   } catch (error) {
     return NextResponse.json(
-      { error: 'Product not found', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Product not found', message: publicErrorMessage(error) },
       { status: 404 }
     );
   }
@@ -77,7 +78,7 @@ export async function PATCH(
   } catch (error) {
     console.error('Error updating product:', error);
     return NextResponse.json(
-      { error: 'Failed to update product', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to update product', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -106,7 +107,7 @@ export async function DELETE(
   } catch (error) {
     console.error('Error deactivating product:', error);
     return NextResponse.json(
-      { error: 'Failed to deactivate product', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to deactivate product', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

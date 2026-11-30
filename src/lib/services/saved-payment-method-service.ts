@@ -117,6 +117,22 @@ export function extractCardDetails(providerResponse: Record<string, any> | undef
 }
 
 /**
+ * True when the stored expiry (MM/YYYY, M/YYYY, MMYY or YYYY-MM)
+ * is already past. Missing/unparseable values are treated as
+ * non-expired — providers still decline at charge time.
+ */
+export function isCardExpired(expMonth?: string | null, expYear?: string | null): boolean {
+  if (!expMonth || !expYear) return false;
+  const month = parseInt(expMonth, 10);
+  let year = parseInt(expYear, 10);
+  if (isNaN(month) || isNaN(year)) return false;
+  if (year < 100) year += 2000;
+  const now = new Date();
+  // Card is valid through the end of its expiry month
+  return year < now.getFullYear() || (year === now.getFullYear() && month < now.getMonth() + 1);
+}
+
+/**
  * Resolve the reusable token for a mandate that went through a hosted
  * approval flow. For ZimSwitch the initial provider_reference is the
  * transient checkoutId; the durable token (registrationId) only exists
@@ -491,6 +507,14 @@ export async function activateSavedPaymentMethod(
   }
   const tokenReference = captured?.tokenReference || mandate.provider_reference;
   const card = captured?.card || extractCardDetails(mandate.metadata?.card);
+
+  // Never activate a method whose card is already expired — every
+  // future charge would fail anyway.
+  const expMonth = card.cardExpMonth || method.card_exp_month;
+  const expYear = card.cardExpYear || method.card_exp_year;
+  if (isCardExpired(expMonth, expYear)) {
+    throw new Error('Cannot activate — the card is expired');
+  }
 
   const now = new Date().toISOString();
   await supabaseAdmin

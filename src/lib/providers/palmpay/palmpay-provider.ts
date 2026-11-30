@@ -78,6 +78,7 @@ export class PalmPayProvider extends BasePaymentProvider {
 
     this.baseUrl =
       (c.baseUrl as string) ||
+      process.env.PALMPAY_BASE_URL ||
       (this.config.environment === 'live'
         ? 'https://open.palmpay.com'
         : 'https://sandbox.palmpay.com');

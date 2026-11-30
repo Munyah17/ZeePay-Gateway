@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/database/client';
 import { providerRegistry } from '@/lib/providers/registry';
 import { initializeProviderForMerchant } from '@/lib/services/provider-credentials';
 import { deliverWebhookToMerchant } from '@/lib/webhooks/delivery';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * GET /api/v1/checkout/:id/verify
@@ -142,6 +143,6 @@ export async function GET(
       (result.status === 'processing' ? 'Payment is still processing — try again shortly' : 'Payment was declined');
     return back(desc);
   } catch (error) {
-    return back(error instanceof Error ? error.message : 'Verification failed');
+    return back(publicErrorMessage(error, 'Verification failed'));
   }
 }

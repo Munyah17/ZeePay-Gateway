@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { createRefund } from '@/lib/services/refund-service';
+import { rateLimit, rateLimitExceeded } from '@/lib/security/rate-limit';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 // Validation schema for creating a refund
 const createRefundSchema = z.object({
@@ -24,6 +26,12 @@ export async function POST(request: NextRequest) {
   }
 
   const { merchantId } = authResult;
+
+  const rl = rateLimit(`refunds:${merchantId}`, 30, 60_000);
+  if (!rl.ok) {
+    const r = rateLimitExceeded(rl.retryAfterSec);
+    return NextResponse.json(r.body, { status: r.status, headers: r.headers });
+  }
 
   // Parse and validate request body
   const body = await request.json();
@@ -54,7 +62,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error creating refund:', error);
     return NextResponse.json(
-      { error: 'Failed to create refund', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to create refund', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

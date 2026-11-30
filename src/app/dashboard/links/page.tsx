@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import StatusBadge from '@/components/StatusBadge';
-import { Modal, useToast, useConfirm } from '@/components/ui';
+import { Modal, useToast, useConfirm, ActionMenu } from '@/components/ui';
 import { usePersistentState } from '@/components/ui';
 import { copyToClipboard as copyText } from '@/lib/export';
 
@@ -34,7 +34,6 @@ export default function PaymentLinks() {
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
   const [viewing, setViewing] = useState<PayLink | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<PayLink | null>(null);
   const [form, setForm] = useState({ title: '', description: '', amount: '', currency: 'USD', expires: '', email: '' });
 
@@ -90,13 +89,11 @@ export default function PaymentLinks() {
   const toggleStatus = (link: PayLink) => {
     const next = link.status === 'Active' ? 'Paused' : 'Active';
     persist(links.map((l) => (l.id === link.id ? { ...l, status: next } : l)));
-    setMenuFor(null);
     toast(`Link ${next === 'Paused' ? 'paused' : 'resumed'}`);
   };
 
   const archiveLink = (link: PayLink) => {
     persist(links.map((l) => (l.id === link.id ? { ...l, status: 'Archived' } : l)));
-    setMenuFor(null);
     toast('Link archived', { tone: 'info' });
   };
 
@@ -338,38 +335,19 @@ export default function PaymentLinks() {
                             <button className="btn btn-outline-primary" title="View Details" onClick={() => setViewing(link)}>
                               <i className="bi bi-eye"></i>
                             </button>
-                            <div className="position-relative">
-                              <button
-                                className="btn btn-outline-secondary"
-                                title="More Options"
-                                onClick={() => setMenuFor(menuFor === link.id ? null : link.id)}
-                              >
-                                <i className="bi bi-three-dots"></i>
-                              </button>
-                              {menuFor === link.id && (
-                                <ul className="dropdown-menu show" style={{ position: 'absolute', right: 0, zIndex: 1050 }}>
-                                  <li>
-                                    <button className="dropdown-item small" onClick={() => toggleStatus(link)}>
-                                      <i className={`bi ${link.status === 'Active' ? 'bi-pause' : 'bi-play'} me-2`}></i>
-                                      {link.status === 'Active' ? 'Pause' : 'Resume'}
-                                    </button>
-                                  </li>
-                                  <li>
-                                    <button className="dropdown-item small" onClick={() => archiveLink(link)}>
-                                      <i className="bi bi-archive me-2"></i>Archive
-                                    </button>
-                                  </li>
-                                  <li>
-                                    <button
-                                      className="dropdown-item small text-danger"
-                                      onClick={() => { setDeleting(link); setMenuFor(null); }}
-                                    >
-                                      <i className="bi bi-trash me-2"></i>Delete
-                                    </button>
-                                  </li>
-                                </ul>
-                              )}
-                            </div>
+                            <ActionMenu
+                              buttonClassName="btn btn-outline-secondary"
+                              ariaLabel="More actions"
+                              actions={[
+                                {
+                                  label: link.status === 'Active' ? 'Pause' : 'Resume',
+                                  icon: link.status === 'Active' ? 'bi-pause' : 'bi-play',
+                                  onClick: () => toggleStatus(link),
+                                },
+                                { label: 'Archive', icon: 'bi-archive', onClick: () => archiveLink(link) },
+                                { label: 'Delete', icon: 'bi-trash3', tone: 'danger', divider: true, onClick: () => setDeleting(link) },
+                              ]}
+                            />
                           </div>
                         </td>
                       </tr>

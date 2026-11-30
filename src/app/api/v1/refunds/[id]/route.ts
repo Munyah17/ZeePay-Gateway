@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { getRefund, approveRefund } from '@/lib/services/refund-service';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * GET /api/v1/refunds/:id
@@ -33,7 +34,7 @@ export async function GET(
   } catch (error) {
     console.error('Error getting refund:', error);
     return NextResponse.json(
-      { error: 'Failed to get refund', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to get refund', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -61,7 +62,7 @@ export async function PATCH(
   } catch (error) {
     console.error('Error approving refund:', error);
     return NextResponse.json(
-      { error: 'Failed to approve refund', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to approve refund', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

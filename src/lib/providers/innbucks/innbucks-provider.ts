@@ -68,9 +68,9 @@ export class InnBucksProvider extends BasePaymentProvider {
     this.merchantId = credentials.merchantId as string;
 
     // Set base URL based on environment
-    this.baseUrl = this.config.environment === 'live'
+    this.baseUrl = process.env.INNBUCKS_BASE_URL || (this.config.environment === 'live'
       ? 'https://api.innbucks.co.zw/v1'
-      : 'https://sandbox.innbucks.co.zw/v1';
+      : 'https://sandbox.innbucks.co.zw/v1');
   }
 
   async createPayment(input: CreatePaymentInput): Promise<PaymentResult> {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { sendSms, listSms } from '@/lib/services/sms-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const sendSmsSchema = z.object({
   to: z.string().min(9).max(20).regex(/^\+?\d+$/, 'Recipient must be an MSISDN'),
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error sending SMS:', error);
     return NextResponse.json(
-      { error: 'Failed to send SMS', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to send SMS', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -96,7 +97,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing SMS messages:', error);
     return NextResponse.json(
-      { error: 'Failed to list SMS messages', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list SMS messages', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

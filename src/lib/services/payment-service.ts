@@ -7,6 +7,7 @@ import { getIdempotencyResult, recordIdempotencyKey } from '../utils/idempotency
 import { deliverWebhookToMerchant } from '../webhooks/delivery';
 import { getOrCreateCustomer } from './customer-service';
 import { initializeProviderForMerchant } from './provider-credentials';
+import { isCardExpired } from './saved-payment-method-service';
 import { config } from '../config';
 
 export interface CreatePaymentOptions {
@@ -368,6 +369,11 @@ export async function chargeSavedPaymentMethod(options: {
   }
   if (!method.provider_reference) {
     throw new Error('Payment method has no provider token');
+  }
+  // Never charge an expired card — the issuer would decline anyway and
+  // the customer needs to re-tokenise.
+  if (isCardExpired(method.card_exp_month, method.card_exp_year)) {
+    throw new Error('Payment method card is expired — the customer must re-register the card');
   }
 
   const provider = providerRegistry.get(method.provider_name);

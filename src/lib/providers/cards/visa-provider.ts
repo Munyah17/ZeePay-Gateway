@@ -57,9 +57,9 @@ export class VisaProvider extends BasePaymentProvider {
     this.merchantId = credentials.merchantId as string;
 
     // Set base URL based on environment
-    this.baseUrl = this.config.environment === 'live'
+    this.baseUrl = process.env.CARD_PROCESSOR_BASE_URL || (this.config.environment === 'live'
       ? 'https://api.cardprocessor.co.zw/v1'
-      : 'https://sandbox.cardprocessor.co.zw/v1';
+      : 'https://sandbox.cardprocessor.co.zw/v1');
   }
 
   async createPayment(input: CreatePaymentInput): Promise<PaymentResult> {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { sendBulkSms } from '@/lib/services/sms-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const bulkSmsSchema = z.object({
   to: z.array(z.string().min(9).max(20).regex(/^\+?\d+$/)).min(1).max(10000),
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error sending bulk SMS:', error);
     return NextResponse.json(
-      { error: 'Failed to send bulk SMS', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to send bulk SMS', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

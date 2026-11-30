@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { createPlan, listPlans } from '@/lib/services/subscription-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const createPlanSchema = z.object({
   name: z.string().min(1).max(255),
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error creating plan:', error);
     return NextResponse.json(
-      { error: 'Failed to create plan', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to create plan', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -73,7 +74,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing plans:', error);
     return NextResponse.json(
-      { error: 'Failed to list plans', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list plans', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

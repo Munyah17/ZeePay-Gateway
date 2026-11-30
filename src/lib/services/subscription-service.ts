@@ -400,12 +400,13 @@ export async function createSubscription(options: {
  * Mark a pending subscription's mandate as approved — called when the
  * customer completes the provider's authorization (PIN/USSD/3DS).
  */
-export async function approveSubscription(subscriptionId: string): Promise<SubscriptionResponse> {
-  const { data: sub } = await supabaseAdmin
+export async function approveSubscription(subscriptionId: string, merchantId?: string): Promise<SubscriptionResponse> {
+  let query = supabaseAdmin
     .from('subscriptions')
     .select('*, payment_mandates(*)')
-    .eq('id', subscriptionId)
-    .single();
+    .eq('id', subscriptionId);
+  if (merchantId) query = query.eq('merchant_id', merchantId);
+  const { data: sub } = await query.single();
 
   if (!sub) throw new Error('Subscription not found');
   if (sub.status !== 'pending') throw new Error(`Cannot approve subscription with status ${sub.status}`);
@@ -441,12 +442,27 @@ export async function approveSubscription(subscriptionId: string): Promise<Subsc
   return toResponse(updated!, sub.payment_mandates);
 }
 
+type ChargeOutcome = 'succeeded' | 'failed' | 'failed_permanent';
+
+/**
+ * Errors that retrying cannot fix — the mandate or instrument is dead.
+ * Retrying these wastes attempts and delays the inevitable cancellation.
+ */
+function isPermanentChargeFailure(message: string): boolean {
+  return /mandate.{0,20}(revoked|expired|inactive)|account.{0,10}(closed|blocked)|card.{0,10}(expired|invalid|stolen)|token.{0,10}(expired|invalid|revoked)/i.test(message);
+}
+
 /**
  * Execute one auto-deduct charge for a subscription.
  * Creates a payment record, debits the mandate via the provider,
  * and links the attempt in subscription_charges.
+ *
+ * Idempotent per (subscription, billing_period, attempt): a billing
+ * run that crashes mid-charge is safely re-run — an already-succeeded
+ * charge short-circuits, and the provider reference is deterministic
+ * so provider-side dedupe catches replays of the same attempt.
  */
-async function chargeSubscription(subscription: SubscriptionRow, attemptNumber: number): Promise<'succeeded' | 'failed'> {
+async function chargeSubscription(subscription: SubscriptionRow, attemptNumber: number): Promise<ChargeOutcome> {
   const { data: mandate } = await supabaseAdmin
     .from('payment_mandates')
     .select('*')
@@ -458,25 +474,70 @@ async function chargeSubscription(subscription: SubscriptionRow, attemptNumber: 
   }
 
   const provider = await resolveProvider(mandate.method_code, subscription.merchant_id);
-  const chargeReference = `${subscription.merchant_reference}-auto-${Date.now()}`;
 
-  // Record the payment + attempt
-  const paymentId = uuidv4();
-  await supabaseAdmin.from('payments').insert({
-    id: paymentId,
-    merchant_id: subscription.merchant_id,
-    merchant_reference: chargeReference,
-    amount: subscription.amount,
-    currency: subscription.currency,
-    status: 'processing',
-    customer_email: subscription.customer_email,
-    customer_phone: subscription.customer_phone,
-    metadata: {
-      subscriptionId: subscription.id,
-      initiator: 'merchant_auto_deduct',
-      ...(subscription.metadata || {}),
-    },
-  });
+  // The billing period identifies WHICH cycle is being charged. For
+  // past_due retries next_billing_date is the retry date, so each
+  // retry is naturally a distinct period+attempt pair.
+  const billingPeriod = subscription.next_billing_date || new Date().toISOString();
+  const periodKey = Date.parse(billingPeriod);
+  const chargeReference = `${subscription.merchant_reference}-auto-${periodKey}-a${attemptNumber}`.slice(0, 255);
+
+  // Dedupe: a previous run may have crashed after the provider
+  // succeeded but before the charge row was updated.
+  const { data: existingCharge } = await supabaseAdmin
+    .from('subscription_charges')
+    .select('id, status, payment_id')
+    .eq('subscription_id', subscription.id)
+    .eq('billing_period', billingPeriod)
+    .eq('attempt_number', attemptNumber)
+    .maybeSingle();
+
+  if (existingCharge?.status === 'succeeded') {
+    return 'succeeded';
+  }
+  if (existingCharge?.payment_id) {
+    const { data: priorPayment } = await supabaseAdmin
+      .from('payments')
+      .select('status')
+      .eq('id', existingCharge.payment_id)
+      .single();
+    if (priorPayment?.status === 'succeeded') {
+      await supabaseAdmin
+        .from('subscription_charges')
+        .update({ status: 'succeeded' })
+        .eq('id', existingCharge.id);
+      return 'succeeded';
+    }
+  }
+
+  // Reuse the crashed attempt's payment row when present so the
+  // charge↔payment link stays 1:1; otherwise record a new payment.
+  let paymentId = existingCharge?.payment_id || null;
+  if (!paymentId) {
+    paymentId = uuidv4();
+    await supabaseAdmin.from('payments').insert({
+      id: paymentId,
+      merchant_id: subscription.merchant_id,
+      merchant_reference: chargeReference,
+      amount: subscription.amount,
+      currency: subscription.currency,
+      status: 'processing',
+      customer_email: subscription.customer_email,
+      customer_phone: subscription.customer_phone,
+      metadata: {
+        subscriptionId: subscription.id,
+        billingPeriod,
+        billingAttempt: attemptNumber,
+        initiator: 'merchant_auto_deduct',
+        ...(subscription.metadata || {}),
+      },
+    });
+  } else {
+    await supabaseAdmin
+      .from('payments')
+      .update({ status: 'processing', merchant_reference: chargeReference })
+      .eq('id', paymentId);
+  }
 
   // Resolve the provider row for the attempt record
   const { data: providerRow } = await supabaseAdmin
@@ -485,16 +546,25 @@ async function chargeSubscription(subscription: SubscriptionRow, attemptNumber: 
     .eq('name', mandate.method_code)
     .single();
 
-  const chargeId = uuidv4();
-  await supabaseAdmin.from('subscription_charges').insert({
-    id: chargeId,
-    subscription_id: subscription.id,
-    payment_id: paymentId,
-    amount: subscription.amount,
-    currency: subscription.currency,
-    status: 'pending',
-    attempt_number: attemptNumber,
-  });
+  let chargeId = existingCharge?.id || null;
+  if (chargeId) {
+    await supabaseAdmin
+      .from('subscription_charges')
+      .update({ payment_id: paymentId, status: 'pending', error_message: null })
+      .eq('id', chargeId);
+  } else {
+    chargeId = uuidv4();
+    await supabaseAdmin.from('subscription_charges').insert({
+      id: chargeId,
+      subscription_id: subscription.id,
+      payment_id: paymentId,
+      amount: subscription.amount,
+      currency: subscription.currency,
+      status: 'pending',
+      attempt_number: attemptNumber,
+      billing_period: billingPeriod,
+    });
+  }
 
   try {
     const result = await provider.chargeMandate({
@@ -554,7 +624,7 @@ async function chargeSubscription(subscription: SubscriptionRow, attemptNumber: 
       .update({ status: 'failed', error_message: message })
       .eq('id', chargeId);
 
-    return 'failed';
+    return isPermanentChargeFailure(message) ? 'failed_permanent' : 'failed';
   }
 }
 
@@ -638,7 +708,10 @@ export async function processDueSubscriptions(options?: { limit?: number }): Pro
         });
       } else {
         const failures = sub.consecutive_failures + 1;
-        const exhausted = failures >= sub.max_retries;
+        // Permanent failures (revoked/expired mandate, closed account)
+        // can never succeed on retry — cancel now instead of dunning.
+        const permanent = outcome === 'failed_permanent';
+        const exhausted = permanent || failures >= sub.max_retries;
 
         await supabaseAdmin
           .from('subscriptions')
@@ -674,7 +747,7 @@ export async function processDueSubscriptions(options?: { limit?: number }): Pro
 
           if (mandate && provider?.revokeMandate) {
             await initializeProviderForMerchant(provider, sub.merchant_id);
-            await provider.revokeMandate({ mandateReference: mandate.provider_reference, reason: 'max_retries_exceeded' }).catch(() => {});
+            await provider.revokeMandate({ mandateReference: mandate.provider_reference, reason: permanent ? 'payment_method_invalid' : 'max_retries_exceeded' }).catch(() => {});
             await supabaseAdmin
               .from('payment_mandates')
               .update({ status: 'revoked', revoked_at: now.toISOString() })
@@ -684,7 +757,7 @@ export async function processDueSubscriptions(options?: { limit?: number }): Pro
           await deliverWebhookToMerchant(sub.merchant_id, 'subscription.cancelled', {
             subscriptionId: sub.id,
             reference: sub.merchant_reference,
-            reason: 'max_retries_exceeded',
+            reason: permanent ? 'payment_method_invalid' : 'max_retries_exceeded',
           });
         }
       }
@@ -898,4 +971,73 @@ export async function listSubscriptions(
   if (error) throw new Error(`Failed to list subscriptions: ${error.message}`);
 
   return (data || []).map((sub: any) => toResponse(sub, sub.payment_mandates));
+}
+
+export interface SubscriptionChargeResponse {
+  id: string;
+  subscriptionId: string;
+  paymentId: string | null;
+  paymentStatus: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  attemptNumber: number;
+  billingPeriod: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+/**
+ * Charge history for a subscription - every auto-deduct attempt with
+ * the linked payment's final status. Scoped to the owning merchant.
+ */
+export async function listSubscriptionCharges(
+  subscriptionId: string,
+  merchantId: string
+): Promise<SubscriptionChargeResponse[]> {
+  // Ownership check - never leak another merchant's billing history
+  const { data: sub } = await supabaseAdmin
+    .from('subscriptions')
+    .select('id')
+    .eq('id', subscriptionId)
+    .eq('merchant_id', merchantId)
+    .maybeSingle();
+  if (!sub) throw new Error('Subscription not found');
+
+  const { data, error } = await supabaseAdmin
+    .from('subscription_charges')
+    .select('*, payments(status)')
+    .eq('subscription_id', subscriptionId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (error) throw new Error(`Failed to list subscription charges: ${error.message}`);
+
+  interface ChargeRow {
+    id: string;
+    subscription_id: string;
+    payment_id: string | null;
+    payments: { status: string } | null;
+    amount: number;
+    currency: string;
+    status: string;
+    attempt_number: number;
+    billing_period: string | null;
+    error_message: string | null;
+    created_at: string;
+  }
+
+  return ((data || []) as ChargeRow[]).map((row) => ({
+    id: row.id,
+    subscriptionId: row.subscription_id,
+    paymentId: row.payment_id,
+    paymentStatus: row.payments?.status ?? null,
+    amount: row.amount,
+    currency: row.currency,
+    status: row.status,
+    attemptNumber: row.attempt_number,
+    billingPeriod: row.billing_period || null,
+    errorMessage: row.error_message,
+    createdAt: row.created_at,
+  }));
 }

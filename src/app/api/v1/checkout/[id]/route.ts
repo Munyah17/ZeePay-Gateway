@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/database/client';
 import { providerRegistry } from '@/lib/providers/registry';
 import { initializeProviderForMerchant } from '@/lib/services/provider-credentials';
+import { rateLimit, rateLimitExceeded, clientIp } from '@/lib/security/rate-limit';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * GET /api/v1/checkout/:id
@@ -19,6 +21,14 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: paymentId } = await params;
+
+  // Public endpoint polled by the hosted checkout page — cap per IP
+  // while leaving headroom for legitimate status polling.
+  const rl = rateLimit(`checkout-get:${clientIp(request)}`, 60, 60_000);
+  if (!rl.ok) {
+    const r = rateLimitExceeded(rl.retryAfterSec);
+    return NextResponse.json(r.body, { status: r.status, headers: r.headers });
+  }
 
   try {
     const { data: payment, error } = await supabaseAdmin
@@ -158,7 +168,7 @@ export async function GET(
   } catch (error) {
     console.error('Error loading checkout context:', error);
     return NextResponse.json(
-      { error: 'Failed to load checkout', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to load checkout', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

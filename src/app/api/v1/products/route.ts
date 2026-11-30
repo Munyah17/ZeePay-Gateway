@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { createProduct, listProducts } from '@/lib/services/product-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const createProductSchema = z.object({
   externalReference: z.string().min(1).max(255).optional(),
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error creating product:', error);
     return NextResponse.json(
-      { error: 'Failed to create product', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to create product', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -78,7 +79,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing products:', error);
     return NextResponse.json(
-      { error: 'Failed to list products', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list products', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { supabaseAdmin } from '@/lib/database/client';
 import { getWebhookDeliveries } from '@/lib/webhooks/delivery';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * GET /api/v1/webhooks/:id/deliveries
@@ -48,7 +49,7 @@ export async function GET(
   } catch (error) {
     console.error('Error fetching webhook deliveries:', error);
     return NextResponse.json(
-      { error: 'Failed to fetch webhook deliveries', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to fetch webhook deliveries', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

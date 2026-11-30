@@ -97,6 +97,7 @@ export class MtnMomoProvider extends BasePaymentProvider {
 
     this.baseUrl =
       (c.baseUrl as string) ||
+      process.env.MTN_MOMO_BASE_URL ||
       (this.config.environment === 'live'
         ? 'https://proxy.momoapi.mtn.com'
         : 'https://sandbox.momodeveloper.mtn.com');

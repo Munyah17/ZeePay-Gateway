@@ -10,7 +10,9 @@ import {
   hashFingerprint,
 } from '@/lib/services/fraud-service';
 import { v4 as uuidv4 } from 'uuid';
+import { rateLimit, rateLimitExceeded, clientIp } from '@/lib/security/rate-limit';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const registerSchema = z.object({
   name: z.string().min(2).max(120),
@@ -41,6 +43,13 @@ function requestIp(request: NextRequest): string | undefined {
  * lets the same applicant through exactly once.
  */
 export async function POST(request: NextRequest) {
+  // Signup creates accounts + runs fraud scans — cap attempts per IP.
+  const rl = rateLimit(`register:${clientIp(request)}`, 10, 60 * 60 * 1000);
+  if (!rl.ok) {
+    const r = rateLimitExceeded(rl.retryAfterSec);
+    return NextResponse.json(r.body, { status: r.status, headers: r.headers });
+  }
+
   const body = await request.json();
   const validationResult = registerSchema.safeParse(body);
   if (!validationResult.success) {
@@ -142,7 +151,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Registration error:', error);
     return NextResponse.json(
-      { error: 'Registration failed', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Registration failed', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

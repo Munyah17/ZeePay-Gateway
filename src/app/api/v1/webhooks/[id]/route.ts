@@ -3,6 +3,8 @@ import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { supabaseAdmin } from '@/lib/database/client';
 import { generateWebhookSecret } from '@/lib/webhooks/signature';
 import { getWebhookDeliveries } from '@/lib/webhooks/delivery';
+import { isPublicWebhookUrl } from '@/lib/security/urls';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * GET /api/v1/webhooks/:id
@@ -40,7 +42,7 @@ export async function GET(
   } catch (error) {
     console.error('Error getting webhook endpoint:', error);
     return NextResponse.json(
-      { error: 'Failed to get webhook endpoint', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to get webhook endpoint', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -71,6 +73,12 @@ export async function PATCH(
     };
 
     if (body.url !== undefined) {
+      if (typeof body.url !== 'string' || !isPublicWebhookUrl(body.url)) {
+        return NextResponse.json(
+          { error: 'Webhook URL must be a public http(s) address' },
+          { status: 400 }
+        );
+      }
       updateData.url = body.url;
     }
 
@@ -120,7 +128,7 @@ export async function PATCH(
   } catch (error) {
     console.error('Error updating webhook endpoint:', error);
     return NextResponse.json(
-      { error: 'Failed to update webhook endpoint', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to update webhook endpoint', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -161,7 +169,7 @@ export async function DELETE(
   } catch (error) {
     console.error('Error deleting webhook endpoint:', error);
     return NextResponse.json(
-      { error: 'Failed to delete webhook endpoint', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to delete webhook endpoint', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

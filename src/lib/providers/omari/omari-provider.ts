@@ -68,9 +68,9 @@ export class OmariProvider extends BasePaymentProvider {
     this.merchantCode = credentials.merchantCode as string;
 
     // Set base URL based on environment
-    this.baseUrl = this.config.environment === 'live'
+    this.baseUrl = process.env.OMARI_BASE_URL || (this.config.environment === 'live'
       ? 'https://api.omari.co.zw/v1'
-      : 'https://sandbox.omari.co.zw/v1';
+      : 'https://sandbox.omari.co.zw/v1');
   }
 
   async createPayment(input: CreatePaymentInput): Promise<PaymentResult> {

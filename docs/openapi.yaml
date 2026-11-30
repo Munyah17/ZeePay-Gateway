@@ -539,16 +539,61 @@ paths:
               schema:
                 $ref: '#/components/schemas/Subscription'
 
+  /subscriptions/{id}/charges:
+    get:
+      tags: [Subscriptions]
+      summary: List subscription charge history
+      description: Every auto-deduct attempt for the subscription with the linked payment's final status. Merchant-scoped.
+      operationId: listSubscriptionCharges
+      security:
+        - apiKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Charge history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        subscriptionId: { type: string }
+                        paymentId: { type: string, nullable: true }
+                        paymentStatus: { type: string, nullable: true }
+                        amount: { type: number }
+                        currency: { type: string }
+                        status: { type: string }
+                        attemptNumber: { type: integer }
+                        billingPeriod: { type: string, nullable: true }
+                        errorMessage: { type: string, nullable: true }
+                        createdAt: { type: string, format: date-time }
+        '404':
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /subscriptions/{id}/approve:
     post:
       tags: [Subscriptions]
       summary: Approve a subscription mandate
       description: |
-        Marks a pending subscription's mandate as approved. In production this is
-        invoked by the provider callback after the customer completes authorization
-        (PIN prompt, wallet approval, or card 3DS). In sandbox it simulates that step.
+        Marks a pending subscription's mandate as approved. Call this from your
+        backend once the customer completes authorization (PIN prompt, wallet
+        approval, or card 3DS). Requires your API key and only works on
+        subscriptions owned by that merchant.
       operationId: approveSubscription
-      security: []
       parameters:
         - name: id
           in: path
@@ -907,6 +952,7 @@ paths:
         Finalise tokenisation after the customer completes the hosted flow
         (ZimSwitch registration widget / 3DS / wallet approval). Resolves the
         durable provider token (registrationId) from the checkout reference.
+        Requires your API key; only the owning merchant can activate.
       operationId: activateSavedPaymentMethod
       parameters:
         - name: id

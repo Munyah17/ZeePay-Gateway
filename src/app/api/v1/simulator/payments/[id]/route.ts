@@ -1,16 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { providerRegistry } from '@/lib/providers/registry';
 import { PaymentStatus } from '@/types/provider';
+import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
+import { rateLimit, rateLimitExceeded } from '@/lib/security/rate-limit';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * POST /api/v1/simulator/payments/:id
- * Simulate payment status changes (test mode only)
+ * Simulate payment status changes (test mode only).
+ * Requires a merchant API key — this endpoint mutates provider state
+ * and must never be anonymously callable.
  */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  // This endpoint should only be available in test mode
+  const authResult = await authenticateApiKey(request);
+  if (isErrorResponse(authResult)) {
+    return authResult;
+  }
+
+  const rl = rateLimit(`simulator:${authResult.merchantId}`, 60, 60_000);
+  if (!rl.ok) {
+    const r = rateLimitExceeded(rl.retryAfterSec);
+    return NextResponse.json(r.body, { status: r.status, headers: r.headers });
+  }
+
   const body = await request.json();
   const { status } = body;
   const { id: paymentId } = await params;
@@ -51,7 +66,7 @@ export async function POST(
   } catch (error) {
     console.error('Error simulating payment:', error);
     return NextResponse.json(
-      { error: 'Failed to simulate payment', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to simulate payment', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -65,6 +80,17 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const authResult = await authenticateApiKey(request);
+  if (isErrorResponse(authResult)) {
+    return authResult;
+  }
+
+  const rl = rateLimit(`simulator:${authResult.merchantId}`, 60, 60_000);
+  if (!rl.ok) {
+    const r = rateLimitExceeded(rl.retryAfterSec);
+    return NextResponse.json(r.body, { status: r.status, headers: r.headers });
+  }
+
   const { id: paymentId } = await params;
   
   try {
@@ -98,7 +124,7 @@ export async function GET(
   } catch (error) {
     console.error('Error getting simulated payment:', error);
     return NextResponse.json(
-      { error: 'Failed to get simulated payment', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to get simulated payment', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

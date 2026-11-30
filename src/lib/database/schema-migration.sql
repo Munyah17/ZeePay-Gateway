@@ -989,3 +989,73 @@ END $$;
 DROP TRIGGER IF EXISTS update_products_updated_at ON products;
 CREATE TRIGGER update_products_updated_at BEFORE UPDATE ON products
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================================
+-- Recurring-billing hardening: idempotent mandate charges
+-- ============================================================
+-- billing_period records WHICH billing cycle a subscription_charge
+-- belongs to, so a crashed billing run can be safely re-run without
+-- double-charging the customer.
+ALTER TABLE subscription_charges ADD COLUMN IF NOT EXISTS billing_period TIMESTAMP WITH TIME ZONE;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_subscriptions_due') THEN
+    CREATE INDEX idx_subscriptions_due ON subscriptions(status, next_billing_date);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_subscriptions_merchant_status') THEN
+    CREATE INDEX idx_subscriptions_merchant_status ON subscriptions(merchant_id, status);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_subscription_charges_dedupe') THEN
+    CREATE INDEX idx_subscription_charges_dedupe ON subscription_charges(subscription_id, billing_period, attempt_number);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_payment_mandates_provider_reference') THEN
+    CREATE INDEX idx_payment_mandates_provider_reference ON payment_mandates(provider_reference);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_saved_pm_provider_reference') THEN
+    CREATE INDEX idx_saved_pm_provider_reference ON saved_payment_methods(provider_reference);
+  END IF;
+END $$;
+
+-- ============================================================
+-- Row Level Security: enable on ALL tables, ZERO policies.
+-- Default deny for anon/authenticated keys; all data access
+-- goes through the service_role key (supabaseAdmin) which
+-- bypasses RLS. Do NOT create permissive policies.
+-- ============================================================
+ALTER TABLE api_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE dispute_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE disputes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE fraud_signals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE idempotency_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE merchant_provider_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE merchant_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE merchants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE multi_account_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_mandates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_methods ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_providers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payouts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE refunds ENABLE ROW LEVEL SECURITY;
+ALTER TABLE saved_payment_methods ENABLE ROW LEVEL SECURITY;
+ALTER TABLE settlement_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sms_batches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sms_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscription_charges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscription_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhook_deliveries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhook_endpoints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhook_events ENABLE ROW LEVEL SECURITY;
+
+-- RPC lockdown: trigger function is internal-only.
+REVOKE EXECUTE ON FUNCTION update_updated_at_column() FROM public;
+REVOKE EXECUTE ON FUNCTION update_updated_at_column() FROM anon;
+REVOKE EXECUTE ON FUNCTION update_updated_at_column() FROM authenticated;
+GRANT EXECUTE ON FUNCTION update_updated_at_column() TO service_role;
+

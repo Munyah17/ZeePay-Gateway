@@ -78,6 +78,7 @@ export class CashAppProvider extends BasePaymentProvider {
 
     this.baseUrl =
       (c.baseUrl as string) ||
+      process.env.CASHAPP_BASE_URL ||
       'https://api.cash.app';
   }
 

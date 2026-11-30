@@ -71,13 +71,18 @@ export async function POST(
       return NextResponse.json({ received: true, type: 'unmatched' });
     }
 
-    // Optional signature check — only when the merchant saved a
-    // webhookSecret for this provider.
-    const signature = request.headers.get('x-signature');
-    if (signature && provider.verifyWebhook) {
+    // Signature enforcement: when the provider supports verification
+    // AND the merchant has saved a webhookSecret, a valid x-signature
+    // is mandatory — unsigned callbacks are rejected. Providers
+    // without verification support (or merchants without a secret)
+    // keep the documented accept-unsigned behaviour.
+    if (provider.verifyWebhook) {
       const secret = await resolveWebhookSecret(payment.merchant_id, provider.name);
-      if (secret && !provider.verifyWebhook(payload, signature, secret)) {
-        return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
+      if (secret) {
+        const signature = request.headers.get('x-signature');
+        if (!signature || !provider.verifyWebhook(payload, signature, secret)) {
+          return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
+        }
       }
     }
 

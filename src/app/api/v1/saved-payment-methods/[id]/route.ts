@@ -6,6 +6,7 @@ import {
   removeSavedPaymentMethod,
 } from '@/lib/services/saved-payment-method-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const updateSchema = z.object({
   label: z.string().max(100).optional(),
@@ -33,7 +34,7 @@ export async function GET(
     return NextResponse.json(method);
   } catch (error) {
     return NextResponse.json(
-      { error: 'Saved payment method not found', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Saved payment method not found', message: publicErrorMessage(error) },
       { status: 404 }
     );
   }
@@ -71,7 +72,7 @@ export async function PATCH(
   } catch (error) {
     console.error('Error updating payment method:', error);
     return NextResponse.json(
-      { error: 'Failed to update payment method', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to update payment method', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -99,7 +100,7 @@ export async function DELETE(
     return NextResponse.json(method);
   } catch (error) {
     console.error('Error removing payment method:', error);
-    const message = error instanceof Error ? error.message : 'Unknown error';
+    const message = publicErrorMessage(error);
     return NextResponse.json(
       { error: 'Failed to remove payment method', message },
       { status: message.includes('in use') ? 409 : 500 }

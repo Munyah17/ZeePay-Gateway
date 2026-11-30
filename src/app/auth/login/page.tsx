@@ -11,17 +11,19 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [userRole, setUserRole] = useState<'merchant' | 'admin' | 'user' | 'super-admin'>('merchant');
 
-  const demoCredentials = {
-    merchant: { email: 'merchant@acme.co.zw', password: 'DemoPass123!', redirect: '/dashboard' },
-    admin: { email: 'admin@zeepay.co.zw', password: 'AdminPass123!', redirect: '/admin' },
-    user: { email: 'user@example.co.zw', password: 'UserPass123!', redirect: '/user' },
-    'super-admin': { email: 'ceo@zeepay.co.zw', password: 'SuperPass123!', redirect: '/super-admin' },
+  // Demo mode fills the email + target portal only — passwords are
+  // never hardcoded; any value signs in while auth is simulated.
+  const demoAccounts = {
+    merchant: { email: 'merchant@acme.co.zw', redirect: '/dashboard' },
+    admin: { email: 'admin@zeepay.co.zw', redirect: '/admin' },
+    user: { email: 'user@example.co.zw', redirect: '/user' },
+    'super-admin': { email: 'ceo@zeepay.co.zw', redirect: '/super-admin' },
   };
 
-  const fillCredentials = (role: keyof typeof demoCredentials) => {
+  const fillCredentials = (role: keyof typeof demoAccounts) => {
     setUserRole(role);
-    setEmail(demoCredentials[role].email);
-    setPassword(demoCredentials[role].password);
+    setEmail(demoAccounts[role].email);
+    setPassword('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -41,7 +43,7 @@ export default function LoginPage() {
         localStorage.setItem('zeepay_user', JSON.stringify(userData[userRole]));
         localStorage.setItem('zeepay_authed', 'true');
       }
-      router.push(demoCredentials[userRole].redirect);
+      router.push(demoAccounts[userRole].redirect);
     }, 500);
   };
 
@@ -67,7 +69,7 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="alert alert-info" role="alert">
-              <p className="small mb-2"><strong>Demo Mode:</strong> Click a button to auto-fill credentials</p>
+              <p className="small mb-2"><strong>Demo Mode:</strong> Click a portal to auto-fill the demo email — any password works</p>
               <div className="d-flex gap-2 flex-wrap">
                 <button
                   type="button"

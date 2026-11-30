@@ -128,6 +128,7 @@ export class EcoCashProvider extends BasePaymentProvider {
 
     this.baseUrl =
       (c.baseUrl as string) ||
+      process.env.ECOCASH_BASE_URL ||
       (this.config.environment === 'live'
         ? 'https://epg.ecocash.co.zw'
         : 'https://developers.ecocash.co.zw');

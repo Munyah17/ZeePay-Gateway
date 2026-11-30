@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requestMultiAccountAccess } from '@/lib/services/fraud-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const requestSchema = z.object({
   email: z.string().email(),
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Multi-account request error:', error);
     return NextResponse.json(
-      { error: 'Failed to submit request', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to submit request', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

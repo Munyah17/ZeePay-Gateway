@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { getDispute, addDisputeEvidence, resolveDispute } from '@/lib/services/dispute-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const patchSchema = z.discriminatedUnion('action', [
   z.object({
@@ -38,7 +39,7 @@ export async function GET(
     return NextResponse.json(dispute);
   } catch (error) {
     return NextResponse.json(
-      { error: 'Dispute not found', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Dispute not found', message: publicErrorMessage(error) },
       { status: 404 }
     );
   }
@@ -89,7 +90,7 @@ export async function PATCH(
   } catch (error) {
     console.error('Error updating dispute:', error);
     return NextResponse.json(
-      { error: 'Failed to update dispute', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to update dispute', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

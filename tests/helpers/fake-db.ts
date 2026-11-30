@@ -178,6 +178,14 @@ class Builder {
     return this.execute();
   }
 
+  async maybeSingle() {
+    const res = await this.execute();
+    if (Array.isArray(res.data)) {
+      return { ...res, data: res.data[0] ?? null };
+    }
+    return res;
+  }
+
   private applyFilters(rows: Row[]): Row[] {
     let out = rows.filter((r) => this.filters.every((f) => f(r)));
     for (const group of this.orGroups) {

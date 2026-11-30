@@ -4,10 +4,11 @@
  * when GROQ_API_KEY is unset or the API fails — AI is advisory only,
  * never authoritative for money movement.
  *
- * Env: GROQ_API_KEY, optional GROQ_MODEL (default llama-3.3-70b-versatile)
+ * Env: GROQ_API_KEY, optional GROQ_MODEL (default llama-3.3-70b-versatile),
+ * optional GROQ_BASE_URL (defaults to the public Groq endpoint)
  */
 
-const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_URL = process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
 const TIMEOUT_MS = 10_000;
 

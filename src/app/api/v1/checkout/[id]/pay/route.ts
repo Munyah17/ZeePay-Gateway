@@ -3,7 +3,9 @@ import { supabaseAdmin } from '@/lib/database/client';
 import { chargeSavedPaymentMethod } from '@/lib/services/payment-service';
 import { providerRegistry } from '@/lib/providers/registry';
 import { initializeProviderForMerchant } from '@/lib/services/provider-credentials';
+import { rateLimit, rateLimitExceeded, clientIp } from '@/lib/security/rate-limit';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const paySchema = z
   .object({
@@ -35,6 +37,13 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: paymentId } = await params;
+
+  // Public endpoint that can move money — cap attempts per client IP.
+  const rl = rateLimit(`checkout-pay:${clientIp(request)}`, 30, 60_000);
+  if (!rl.ok) {
+    const r = rateLimitExceeded(rl.retryAfterSec);
+    return NextResponse.json(r.body, { status: r.status, headers: r.headers });
+  }
 
   const body = await request.json();
   const validationResult = paySchema.safeParse(body);
@@ -197,7 +206,7 @@ export async function POST(
   } catch (error) {
     console.error('Error processing checkout payment:', error);
     return NextResponse.json(
-      { error: 'Payment failed', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Payment failed', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

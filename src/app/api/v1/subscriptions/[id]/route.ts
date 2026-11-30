@@ -8,6 +8,7 @@ import {
   updateSubscriptionPlan,
 } from '@/lib/services/subscription-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const updateSchema = z.object({
   action: z.enum(['pause', 'resume', 'cancel', 'change_plan']),
@@ -40,7 +41,7 @@ export async function GET(
     return NextResponse.json(subscription);
   } catch (error) {
     return NextResponse.json(
-      { error: 'Subscription not found', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Subscription not found', message: publicErrorMessage(error) },
       { status: 404 }
     );
   }
@@ -89,7 +90,7 @@ export async function PATCH(
   } catch (error) {
     console.error(`Error performing ${action} on subscription:`, error);
     return NextResponse.json(
-      { error: `Failed to ${action} subscription`, message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: `Failed to ${action} subscription`, message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -118,7 +119,7 @@ export async function DELETE(
   } catch (error) {
     console.error('Error cancelling subscription:', error);
     return NextResponse.json(
-      { error: 'Failed to cancel subscription', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to cancel subscription', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

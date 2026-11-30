@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { supabaseAdmin } from '@/lib/database/client';
 import { providerRegistry } from '@/lib/providers/registry';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * GET /api/v1/payment-methods
@@ -62,7 +63,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing payment methods:', error);
     return NextResponse.json(
-      { error: 'Failed to list payment methods', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list payment methods', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

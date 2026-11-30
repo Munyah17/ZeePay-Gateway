@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/database/client';
 import { reviewMultiAccountRequest } from '@/lib/services/fraud-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const reviewSchema = z.object({
   approve: z.boolean(),
@@ -72,7 +73,7 @@ export async function PATCH(
     return NextResponse.json(result);
   } catch (error) {
     return NextResponse.json(
-      { error: 'Failed to review request', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to review request', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

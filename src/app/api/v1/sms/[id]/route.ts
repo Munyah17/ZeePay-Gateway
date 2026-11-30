@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { getSms } from '@/lib/services/sms-service';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * GET /api/v1/sms/:id
@@ -25,7 +26,7 @@ export async function GET(
     return NextResponse.json(sms);
   } catch (error) {
     return NextResponse.json(
-      { error: 'SMS not found', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'SMS not found', message: publicErrorMessage(error) },
       { status: 404 }
     );
   }

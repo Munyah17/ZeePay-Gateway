@@ -4,10 +4,30 @@ import { useState } from 'react';
 
 export default function SimulatorPage() {
   const [paymentId, setPaymentId] = useState('');
+  const [apiKey, setApiKey] = useState('');
   const [selectedScenario, setSelectedScenario] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Fall back to the persisted key when the field hasn't been edited —
+  // read at call time so no effect/state sync is needed.
+  const effectiveKey =
+    apiKey ||
+    (typeof window !== 'undefined' ? localStorage.getItem('zeepay_sim_apikey') || '' : '');
+
+  const saveApiKey = (value: string) => {
+    setApiKey(value);
+    if (typeof window !== 'undefined') {
+      if (value) localStorage.setItem('zeepay_sim_apikey', value);
+      else localStorage.removeItem('zeepay_sim_apikey');
+    }
+  };
+
+  const authHeaders = () => ({
+    'Content-Type': 'application/json',
+    'x-api-key': effectiveKey,
+  });
 
   const scenarios = [
     { id: 'success', label: 'Successful Payment', status: 'succeeded' },
@@ -39,9 +59,7 @@ export default function SimulatorPage() {
 
       const response = await fetch(`/api/v1/simulator/payments/${paymentId}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: authHeaders(),
         body: JSON.stringify({ status: scenario.status }),
       });
 
@@ -70,7 +88,9 @@ export default function SimulatorPage() {
     setResult(null);
 
     try {
-      const response = await fetch(`/api/v1/simulator/payments/${paymentId}`);
+      const response = await fetch(`/api/v1/simulator/payments/${paymentId}`, {
+        headers: authHeaders(),
+      });
       const data = await response.json();
 
       if (!response.ok) {
@@ -105,6 +125,23 @@ export default function SimulatorPage() {
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-2">
+                Test API Key
+              </label>
+              <input
+                type="password"
+                value={effectiveKey}
+                onChange={(e) => saveApiKey(e.target.value)}
+                placeholder="zp_test_... (from API Keys)"
+                autoComplete="off"
+                className="w-full border border-gray-300 rounded px-3 py-1.5 text-xs focus:outline-none focus:border-gray-500"
+              />
+              <p className="text-[10px] text-gray-400 mt-1">
+                Required — the simulator now authenticates with your merchant API key.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-2">
                 Payment ID (Provider Reference)
               </label>
               <input
@@ -137,14 +174,14 @@ export default function SimulatorPage() {
             <div className="flex gap-3">
               <button
                 onClick={handleSimulate}
-                disabled={loading || !paymentId || !selectedScenario}
+                disabled={loading || !effectiveKey || !paymentId || !selectedScenario}
                 className="flex-1 bg-black text-white py-2 px-4 rounded text-xs hover:bg-gray-800 disabled:bg-gray-300 disabled:cursor-not-allowed"
               >
                 {loading ? 'Simulating...' : 'Simulate'}
               </button>
               <button
                 onClick={handleFetchPayment}
-                disabled={loading || !paymentId}
+                disabled={loading || !effectiveKey || !paymentId}
                 className="flex-1 border border-gray-300 text-gray-700 py-2 px-4 rounded text-xs hover:bg-gray-50 disabled:bg-gray-100 disabled:cursor-not-allowed"
               >
                 {loading ? 'Fetching...' : 'Fetch Payment'}

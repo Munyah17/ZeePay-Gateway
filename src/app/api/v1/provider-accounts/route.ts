@@ -5,6 +5,7 @@ import { providerRegistry } from '@/lib/providers/registry';
 import { initializeProviderForMerchant } from '@/lib/services/provider-credentials';
 import { encrypt, decrypt } from '@/lib/utils/crypto';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const upsertSchema = z.object({
   provider: z.string().min(1),
@@ -95,7 +96,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing provider accounts:', error);
     return NextResponse.json(
-      { error: 'Failed to list providers', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list providers', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -215,7 +216,7 @@ export async function PUT(request: NextRequest) {
   } catch (error) {
     console.error('Error saving provider credentials:', error);
     return NextResponse.json(
-      { error: 'Failed to save credentials', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to save credentials', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -278,7 +279,7 @@ export async function POST(request: NextRequest) {
       provider: provider.name,
       environment,
       healthy: false,
-      message: error instanceof Error ? error.message : 'Unknown error',
+      message: publicErrorMessage(error),
     });
   }
 }
@@ -327,7 +328,7 @@ export async function DELETE(request: NextRequest) {
   } catch (error) {
     console.error('Error deactivating provider account:', error);
     return NextResponse.json(
-      { error: 'Failed to deactivate', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to deactivate', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

@@ -105,6 +105,7 @@ export class MpesaProvider extends BasePaymentProvider {
 
     this.baseUrl =
       (c.baseUrl as string) ||
+      process.env.MPESA_BASE_URL ||
       (this.config.environment === 'live'
         ? 'https://api.safaricom.co.ke'
         : 'https://sandbox.safaricom.co.ke');

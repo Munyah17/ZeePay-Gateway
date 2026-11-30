@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { createCustomer, listCustomers } from '@/lib/services/customer-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const createCustomerSchema = z.object({
   externalReference: z.string().min(1).max(255).optional(),
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error creating customer:', error);
     return NextResponse.json(
-      { error: 'Failed to create customer', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to create customer', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -78,7 +79,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing customers:', error);
     return NextResponse.json(
-      { error: 'Failed to list customers', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list customers', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

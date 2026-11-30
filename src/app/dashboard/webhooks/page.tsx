@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import StatusBadge from '@/components/StatusBadge';
-import { Modal, useToast, useConfirm } from '@/components/ui';
+import { Modal, useToast, useConfirm, ActionMenu } from '@/components/ui';
 import { usePersistentState } from '@/components/ui';
 import { copyToClipboard as copyText } from '@/lib/export';
 
@@ -29,7 +29,6 @@ export default function Webhooks() {
   const [webhooks, setWebhooks] = useState<Webhook[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [viewing, setViewing] = useState<Webhook | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Webhook | null>(null);
   const [form, setForm] = useState({ url: '', description: '', events: [] as string[], retry: 'Automatic retry (up to 3 times)' });
   const [formSecret, setFormSecret] = useState(`whsec_${Math.random().toString(36).slice(2, 14)}`);
@@ -83,7 +82,6 @@ export default function Webhooks() {
   const toggleWebhook = (wh: Webhook) => {
     const next = wh.status === 'Active' ? 'Paused' : 'Active';
     persist(webhooks.map((w) => (w.id === wh.id ? { ...w, status: next } : w)));
-    setMenuFor(null);
     toast(`${wh.id} ${next === 'Paused' ? 'paused' : 'resumed'}`);
   };
 
@@ -325,41 +323,23 @@ export default function Webhooks() {
                                 <button className="btn btn-outline-primary" title="Send test event" onClick={() => testWebhook(webhook)}>
                                   <i className="bi bi-play-circle"></i>
                                 </button>
-                                <div className="position-relative">
-                                  <button
-                                    className="btn btn-outline-secondary"
-                                    title="More"
-                                    onClick={() => setMenuFor(menuFor === webhook.id ? null : webhook.id)}
-                                  >
-                                    <i className="bi bi-three-dots"></i>
-                                  </button>
-                                  {menuFor === webhook.id && (
-                                    <ul className="dropdown-menu show" style={{ position: 'absolute', right: 0, zIndex: 1050 }}>
-                                      <li>
-                                        <button className="dropdown-item small" onClick={() => toggleWebhook(webhook)}>
-                                          <i className={`bi ${webhook.status === 'Active' ? 'bi-pause' : 'bi-play'} me-2`}></i>
-                                          {webhook.status === 'Active' ? 'Pause' : 'Resume'}
-                                        </button>
-                                      </li>
-                                      <li>
-                                        <button
-                                          className="dropdown-item small"
-                                          onClick={() => { copyText(webhook.secret); setMenuFor(null); toast('Secret copied'); }}
-                                        >
-                                          <i className="bi bi-clipboard me-2"></i>Copy secret
-                                        </button>
-                                      </li>
-                                      <li>
-                                        <button
-                                          className="dropdown-item small text-danger"
-                                          onClick={() => { setDeleting(webhook); setMenuFor(null); }}
-                                        >
-                                          <i className="bi bi-trash me-2"></i>Delete
-                                        </button>
-                                      </li>
-                                    </ul>
-                                  )}
-                                </div>
+                                <ActionMenu
+                                  buttonClassName="btn btn-outline-secondary"
+                                  ariaLabel="More actions"
+                                  actions={[
+                                    {
+                                      label: webhook.status === 'Active' ? 'Pause' : 'Resume',
+                                      icon: webhook.status === 'Active' ? 'bi-pause' : 'bi-play',
+                                      onClick: () => toggleWebhook(webhook),
+                                    },
+                                    {
+                                      label: 'Copy secret',
+                                      icon: 'bi-clipboard',
+                                      onClick: () => { copyText(webhook.secret); toast('Secret copied'); },
+                                    },
+                                    { label: 'Delete', icon: 'bi-trash3', tone: 'danger', divider: true, onClick: () => setDeleting(webhook) },
+                                  ]}
+                                />
                               </div>
                             </td>
                           </tr>

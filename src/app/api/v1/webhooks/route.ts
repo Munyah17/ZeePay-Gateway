@@ -2,11 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { supabaseAdmin } from '@/lib/database/client';
 import { generateWebhookSecret } from '@/lib/webhooks/signature';
+import { isPublicWebhookUrl } from '@/lib/security/urls';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 // Validation schema for creating a webhook endpoint
 const createWebhookSchema = z.object({
-  url: z.string().url(),
+  url: z
+    .string()
+    .url()
+    .refine(isPublicWebhookUrl, 'Webhook URL must be a public http(s) address'),
   events: z.array(z.string()).min(1),
 });
 
@@ -70,7 +75,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error creating webhook endpoint:', error);
     return NextResponse.json(
-      { error: 'Failed to create webhook endpoint', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to create webhook endpoint', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -106,7 +111,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing webhook endpoints:', error);
     return NextResponse.json(
-      { error: 'Failed to list webhook endpoints', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list webhook endpoints', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

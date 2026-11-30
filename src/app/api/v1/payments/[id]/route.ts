@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { getPayment, cancelPayment } from '@/lib/services/payment-service';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 /**
  * GET /api/v1/payments/:id
@@ -33,7 +34,7 @@ export async function GET(
   } catch (error) {
     console.error('Error getting payment:', error);
     return NextResponse.json(
-      { error: 'Failed to get payment', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to get payment', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -72,7 +73,7 @@ export async function POST(
   } catch (error) {
     console.error('Error cancelling payment:', error);
     return NextResponse.json(
-      { error: 'Failed to cancel payment', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to cancel payment', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '../database/client';
 import { generateSignature } from './signature';
+import { isPublicWebhookUrl } from '../security/urls';
 
 export interface WebhookPayload {
   eventType: string;
@@ -38,6 +39,14 @@ export async function deliverWebhook(
   url: string,
   secret: string
 ): Promise<void> {
+  // Re-validate at send time — rows created before URL validation
+  // existed (or written directly) must never pivot us to internal
+  // infrastructure.
+  if (!isPublicWebhookUrl(url)) {
+    console.error(`Webhook delivery blocked — non-public URL for endpoint ${webhookEndpointId}`);
+    return;
+  }
+
   // Get the event data
   const { data: event, error: eventError } = await supabaseAdmin
     .from('webhook_events')
@@ -97,7 +106,8 @@ export async function deliverWebhook(
       });
 
       statusCode = response.status;
-      responseBody = await response.text();
+      // Cap stored response — merchant endpoints can return huge bodies
+      responseBody = (await response.text()).slice(0, 4000);
 
       if (response.ok) {
         success = true;

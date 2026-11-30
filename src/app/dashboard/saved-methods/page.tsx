@@ -1,149 +1,184 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import StatusBadge from '@/components/StatusBadge';
 import DataTable from '@/components/DataTable';
-import { Modal, useToast, usePersistentState } from '@/components/ui';
+import { Modal, useToast } from '@/components/ui';
 
 interface SavedMethod {
   id: string;
-  customer: string;
-  customerEmail: string;
+  methodCode: string;
   provider: string;
   type: string;
+  status: string;
   cardBrand?: string;
   cardLast4?: string;
-  cardExpiry?: string;
-  status: string;
+  cardExpMonth?: string;
+  cardExpYear?: string;
+  cardHolder?: string;
+  label?: string;
   isDefault: boolean;
+  approvalUrl?: string;
+  customerEmail?: string;
+  customerPhone?: string;
   createdAt: string;
+  activatedAt?: string;
 }
 
-const seedMethods: SavedMethod[] = [
-  {
-    id: 'pm_7a01',
-    customer: 'Tendai Mukono',
-    customerEmail: 'tendai@example.com',
-    provider: 'ZimSwitch',
-    type: 'card',
-    cardBrand: 'Visa',
-    cardLast4: '4242',
-    cardExpiry: '12/27',
-    status: 'active',
-    isDefault: true,
-    createdAt: '2024-01-15',
-  },
-  {
-    id: 'pm_7a02',
-    customer: 'Tendai Mukono',
-    customerEmail: 'tendai@example.com',
-    provider: 'ZimSwitch',
-    type: 'card',
-    cardBrand: 'Mastercard',
-    cardLast4: '5454',
-    cardExpiry: '08/26',
-    status: 'active',
-    isDefault: false,
-    createdAt: '2024-01-20',
-  },
-  {
-    id: 'pm_7a03',
-    customer: 'Rutendo Dube',
-    customerEmail: 'rutendo@example.com',
-    provider: 'ZimSwitch',
-    type: 'card',
-    cardBrand: 'ZimSwitch',
-    cardLast4: '6033',
-    cardExpiry: '03/28',
-    status: 'active',
-    isDefault: true,
-    createdAt: '2024-01-18',
-  },
-  {
-    id: 'pm_7a04',
-    customer: 'Simba Chikafu',
-    customerEmail: 'simba@example.com',
-    provider: 'ZimSwitch',
-    type: 'card',
-    cardBrand: 'Visa',
-    cardLast4: '1111',
-    cardExpiry: '11/25',
-    status: 'revoked',
-    isDefault: false,
-    createdAt: '2023-12-02',
-  },
-];
+function apiKey(): string {
+  if (typeof window === 'undefined') return '';
+  return localStorage.getItem('zeepay_api_key') || '';
+}
+
+function expiry(m: SavedMethod): string {
+  if (!m.cardExpMonth || !m.cardExpYear) return '—';
+  return `${m.cardExpMonth.padStart(2, '0')}/${String(m.cardExpYear).slice(-2)}`;
+}
 
 export default function SavedMethodsPage() {
   const router = useRouter();
   const toast = useToast();
   const [loading, setLoading] = useState(true);
-  const [methods, persist] = usePersistentState<SavedMethod[]>('saved-methods', seedMethods);
+  const [hasKey, setHasKey] = useState(false);
+  const [methods, setMethods] = useState<SavedMethod[]>([]);
   const [removing, setRemoving] = useState<SavedMethod | null>(null);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
-  const [form, setForm] = useState({ customer: '', email: '', brand: 'Visa', last4: '', expiry: '' });
+  const [form, setForm] = useState({ customerName: '', email: '', phone: '', label: '' });
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const authed = localStorage.getItem('zeepay_authed');
-      if (!authed) {
-        router.push('/auth/login');
-        return;
-      }
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(false);
-  }, [router]);
-
-  const setDefault = (method: SavedMethod) => {
-    persist(
-      methods.map((m) => ({
-        ...m,
-        isDefault:
-          m.customerEmail === method.customerEmail ? m.id === method.id : m.isDefault,
-      }))
-    );
-    toast(`${method.cardBrand} •••• ${method.cardLast4} set as default for ${method.customer}`);
-  };
-
-  const registerMethod = () => {
-    if (!form.customer.trim() || !form.email.trim() || form.last4.length !== 4) {
-      toast('Enter customer name, email and last 4 digits', { tone: 'warning' });
+  const load = useCallback(async () => {
+    const key = apiKey();
+    setHasKey(!!key);
+    if (!key) {
+      setLoading(false);
       return;
     }
-    const method: SavedMethod = {
-      id: `pm_${Date.now().toString(36)}`,
-      customer: form.customer.trim(),
-      customerEmail: form.email.trim(),
-      provider: 'ZimSwitch',
-      type: 'card',
-      cardBrand: form.brand,
-      cardLast4: form.last4,
-      cardExpiry: form.expiry || undefined,
-      status: 'pending',
-      isDefault: false,
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-    persist([method, ...methods]);
-    setShowRegisterModal(false);
-    setForm({ customer: '', email: '', brand: 'Visa', last4: '', expiry: '' });
-    toast(`Tokenisation request sent — customer completes card entry on the hosted widget`, { tone: 'info' });
+    try {
+      const res = await fetch('/api/v1/saved-payment-methods?limit=100', {
+        headers: { 'x-api-key': key },
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed to load');
+      const json = await res.json();
+      setMethods(json.data || []);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to load saved methods', { tone: 'danger' });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !localStorage.getItem('zeepay_authed')) {
+      router.push('/auth/login');
+      return;
+    }
+    // Defer so state updates happen outside the synchronous effect body
+    const t = setTimeout(load, 0);
+    return () => clearTimeout(t);
+  }, [router, load]);
+
+  const setDefault = async (method: SavedMethod) => {
+    try {
+      const res = await fetch(`/api/v1/saved-payment-methods/${method.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey() },
+        body: JSON.stringify({ setAsDefault: true }),
+      });
+      if (!res.ok) throw new Error('Failed to set default');
+      toast('Default payment method updated');
+      load();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed', { tone: 'danger' });
+    }
+  };
+
+  const activate = async (method: SavedMethod) => {
+    try {
+      const res = await fetch(`/api/v1/saved-payment-methods/${method.id}/activate`, {
+        method: 'POST',
+        headers: { 'x-api-key': apiKey() },
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || json.error || 'Activation failed');
+      toast('Payment method activated');
+      load();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Activation failed', { tone: 'danger' });
+    }
+  };
+
+  const remove = async () => {
+    if (!removing) return;
+    try {
+      const res = await fetch(`/api/v1/saved-payment-methods/${removing.id}`, {
+        method: 'DELETE',
+        headers: { 'x-api-key': apiKey() },
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || json.error || 'Remove failed');
+      toast('Payment method removed — provider token revoked', { tone: 'info' });
+      setRemoving(null);
+      load();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Remove failed', { tone: 'danger' });
+    }
+  };
+
+  const registerMethod = async () => {
+    if (!form.email && !form.phone) {
+      toast('Enter a customer email or phone', { tone: 'warning' });
+      return;
+    }
+    try {
+      const res = await fetch('/api/v1/saved-payment-methods', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey() },
+        body: JSON.stringify({
+          methodCode: 'zimswitch',
+          type: 'card',
+          customerName: form.customerName || undefined,
+          customerEmail: form.email || undefined,
+          customerPhone: form.phone || undefined,
+          label: form.label || undefined,
+          reference: `pm_${Date.now().toString(36)}`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || json.error || 'Registration failed');
+      setShowRegisterModal(false);
+      setForm({ customerName: '', email: '', phone: '', label: '' });
+      if (json.approvalUrl) {
+        toast('Tokenisation link created — send it to the customer', { tone: 'info' });
+      } else {
+        toast('Tokenisation request sent');
+      }
+      load();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Registration failed', { tone: 'danger' });
+    }
   };
 
   const activeCount = methods.filter((m) => m.status === 'active').length;
-  const uniqueCustomers = new Set(methods.filter((m) => m.status === 'active').map((m) => m.customerEmail)).size;
+  const uniqueCustomers = new Set(
+    methods.filter((m) => m.status === 'active').map((m) => m.customerEmail || m.customerPhone || m.id)
+  ).size;
 
   const columns = [
-    { key: 'customer', label: 'Customer', sortable: true },
-    { key: 'customerEmail', label: 'Email', sortable: true },
     {
-      key: 'cardBrand',
-      label: 'Card',
-      render: (value: string | undefined, row: SavedMethod) =>
-        value ? `${value} •••• ${row.cardLast4}` : row.type,
+      key: 'customer',
+      label: 'Customer',
+      sortable: true,
+      render: (_: string, row: SavedMethod) =>
+        row.customerEmail || row.customerPhone || row.label || row.cardHolder || '—',
     },
-    { key: 'cardExpiry', label: 'Expires', sortable: true },
+    {
+      key: 'card',
+      label: 'Card',
+      render: (_: string, row: SavedMethod) =>
+        row.cardBrand ? `${row.cardBrand} •••• ${row.cardLast4}` : row.type,
+    },
+    { key: 'cardExp', label: 'Expires', sortable: true, render: (_: string, row: SavedMethod) => expiry(row) },
     { key: 'provider', label: 'Tokenised via', sortable: true },
     {
       key: 'isDefault',
@@ -154,7 +189,14 @@ export default function SavedMethodsPage() {
     {
       key: 'status',
       label: 'Status',
-      render: (value: string) => <StatusBadge status={value} type="default" size="sm" />,
+      render: (value: string, row: SavedMethod) => (
+        <span className="d-inline-flex align-items-center gap-2">
+          <StatusBadge status={value} type="default" size="sm" />
+          {row.approvalUrl && value === 'pending' && (
+            <a href={row.approvalUrl} target="_blank" rel="noreferrer" className="small">link</a>
+          )}
+        </span>
+      ),
     },
   ];
 
@@ -167,11 +209,21 @@ export default function SavedMethodsPage() {
             Tokenised cards for one-click checkout and auto-deduct — card numbers are never stored
           </p>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => setShowRegisterModal(true)}>
+        <button className="btn btn-primary btn-sm" onClick={() => setShowRegisterModal(true)} disabled={!hasKey}>
           <i className="bi bi-plus-circle me-2"></i>
           Tokenise a Card
         </button>
       </div>
+
+      {!hasKey && !loading ? (
+        <div className="alert alert-warning d-flex align-items-center gap-2" role="alert">
+          <i className="bi bi-key fs-5"></i>
+          <div>
+            Tokenisation needs your API key. Add one in{' '}
+            <Link href="/dashboard/settings" className="alert-link">Settings → API Keys</Link>, then reload.
+          </div>
+        </div>
+      ) : null}
 
       {loading ? (
         <div className="text-center py-5">
@@ -179,7 +231,7 @@ export default function SavedMethodsPage() {
             <span className="visually-hidden">Loading...</span>
           </div>
         </div>
-      ) : (
+      ) : hasKey ? (
         <>
           <div className="alert alert-info d-flex align-items-center gap-3 mb-4" role="alert">
             <i className="bi bi-shield-lock-fill fs-4"></i>
@@ -192,30 +244,22 @@ export default function SavedMethodsPage() {
 
           <div className="row g-3 mb-4">
             <div className="col-md-4">
-              <div className="card">
-                <div className="card-body">
-                  <p className="text-muted small mb-1">Active Tokens</p>
-                  <p className="h3 mb-0">{activeCount}</p>
-                </div>
-              </div>
+              <div className="card"><div className="card-body">
+                <p className="text-muted small mb-1">Active Tokens</p>
+                <p className="h3 mb-0">{activeCount}</p>
+              </div></div>
             </div>
             <div className="col-md-4">
-              <div className="card">
-                <div className="card-body">
-                  <p className="text-muted small mb-1">Customers with Saved Cards</p>
-                  <p className="h3 mb-0">{uniqueCustomers}</p>
-                </div>
-              </div>
+              <div className="card"><div className="card-body">
+                <p className="text-muted small mb-1">Customers with Saved Cards</p>
+                <p className="h3 mb-0">{uniqueCustomers}</p>
+              </div></div>
             </div>
             <div className="col-md-4">
-              <div className="card">
-                <div className="card-body">
-                  <p className="text-muted small mb-1">Pending Tokenisation</p>
-                  <p className="h3 mb-0 text-warning">
-                    {methods.filter((m) => m.status === 'pending').length}
-                  </p>
-                </div>
-              </div>
+              <div className="card"><div className="card-body">
+                <p className="text-muted small mb-1">Pending Tokenisation</p>
+                <p className="h3 mb-0 text-warning">{methods.filter((m) => m.status === 'pending').length}</p>
+              </div></div>
             </div>
           </div>
 
@@ -228,7 +272,7 @@ export default function SavedMethodsPage() {
                 columns={columns}
                 data={methods}
                 searchable
-                searchableFields={['customer', 'customerEmail', 'cardBrand', 'cardLast4']}
+                searchableFields={['customerEmail', 'customerPhone', 'cardBrand', 'cardLast4', 'label']}
                 exportable
                 exportName="saved-payment-methods"
                 filters={[
@@ -243,31 +287,19 @@ export default function SavedMethodsPage() {
                   },
                 ]}
                 rowActions={(row: SavedMethod) => (
-                  <div className="d-flex gap-1 justify-content-end">
+                  <div className="d-flex gap-1 justify-content-end flex-wrap">
                     {row.status === 'active' && !row.isDefault && (
-                      <button
-                        className="btn btn-sm btn-outline-primary"
-                        onClick={() => setDefault(row)}
-                      >
+                      <button className="btn btn-sm btn-outline-primary" onClick={() => setDefault(row)}>
                         Set default
                       </button>
                     )}
                     {row.status === 'pending' && (
-                      <button
-                        className="btn btn-sm btn-outline-success"
-                        onClick={() => {
-                          persist(methods.map((m) => (m.id === row.id ? { ...m, status: 'active' } : m)));
-                          toast(`${row.cardBrand} •••• ${row.cardLast4} activated`);
-                        }}
-                      >
+                      <button className="btn btn-sm btn-outline-success" onClick={() => activate(row)}>
                         Activate
                       </button>
                     )}
                     {row.status !== 'revoked' && (
-                      <button
-                        className="btn btn-sm btn-outline-danger"
-                        onClick={() => setRemoving(row)}
-                      >
+                      <button className="btn btn-sm btn-outline-danger" onClick={() => setRemoving(row)}>
                         Remove
                       </button>
                     )}
@@ -323,7 +355,7 @@ export default function SavedMethodsPage() {
             </div>
           </div>
         </>
-      )}
+      ) : null}
 
       {/* Register card modal */}
       {showRegisterModal && (
@@ -338,72 +370,65 @@ export default function SavedMethodsPage() {
           }
         >
           <div className="mb-3">
-            <label className="form-label small">Customer name *</label>
+            <label className="form-label small">Customer name</label>
             <input
               type="text"
               className="form-control form-control-sm"
-              value={form.customer}
-              onChange={(e) => setForm({ ...form, customer: e.target.value })}
-            />
-          </div>
-          <div className="mb-3">
-            <label className="form-label small">Customer email *</label>
-            <input
-              type="email"
-              className="form-control form-control-sm"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              value={form.customerName}
+              onChange={(e) => setForm({ ...form, customerName: e.target.value })}
             />
           </div>
           <div className="row g-3">
-            <div className="col-md-4">
-              <label className="form-label small">Brand</label>
-              <select
-                className="form-select form-select-sm"
-                value={form.brand}
-                onChange={(e) => setForm({ ...form, brand: e.target.value })}
-              >
-                <option>Visa</option>
-                <option>Mastercard</option>
-                <option>ZimSwitch</option>
-              </select>
-            </div>
-            <div className="col-md-4">
-              <label className="form-label small">Last 4 digits *</label>
+            <div className="col-md-6">
+              <label className="form-label small">Customer email</label>
               <input
-                type="text"
+                type="email"
                 className="form-control form-control-sm"
-                maxLength={4}
-                value={form.last4}
-                onChange={(e) => setForm({ ...form, last4: e.target.value.replace(/\D/g, '') })}
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </div>
-            <div className="col-md-4">
-              <label className="form-label small">Expiry (MM/YY)</label>
+            <div className="col-md-6">
+              <label className="form-label small">Customer phone</label>
               <input
-                type="text"
+                type="tel"
                 className="form-control form-control-sm"
-                placeholder="12/27"
-                maxLength={5}
-                value={form.expiry}
-                onChange={(e) => setForm({ ...form, expiry: e.target.value })}
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
               />
             </div>
           </div>
+          <div className="mb-3 mt-3">
+            <label className="form-label small">Label (optional)</label>
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="e.g. Primary card"
+              value={form.label}
+              onChange={(e) => setForm({ ...form, label: e.target.value })}
+            />
+          </div>
           <p className="text-muted small mt-3 mb-0">
-            The customer receives a secure link to confirm card ownership. Only the provider token
-            is stored — ZeePay never sees the full card number.
+            The customer receives a secure link to confirm card ownership on the ZimSwitch-hosted
+            widget. Only the provider token is stored — ZeePay never sees the full card number.
           </p>
         </Modal>
       )}
 
       {/* Remove confirm */}
       {removing && (
-        <Modal open title="Remove payment method" onClose={() => setRemoving(null)} size="sm" footer={<><button className="btn btn-light btn-sm" onClick={() => setRemoving(null)}>Cancel</button><button className="btn btn-danger btn-sm" onClick={() => {
-            persist(methods.map((m) => (m.id === removing.id ? { ...m, status: 'revoked', isDefault: false } : m)));
-            toast(`${removing.cardBrand} •••• ${removing.cardLast4} removed — token revoked`, { tone: 'info' });
-            setRemoving(null);
-          }}>Remove method</button></>}><p className="small mb-0">{`Remove ${removing.cardBrand} •••• ${removing.cardLast4} for ${removing.customer}? The provider token will be revoked — active subscriptions using it will fail.`}</p></Modal>
+        <Modal open title="Remove payment method" onClose={() => setRemoving(null)} size="sm"
+          footer={
+            <>
+              <button className="btn btn-light btn-sm" onClick={() => setRemoving(null)}>Keep</button>
+              <button className="btn btn-danger btn-sm" onClick={remove}>Remove method</button>
+            </>
+          }
+        >
+          <p className="small mb-0">
+            {`Remove ${removing.cardBrand ? `${removing.cardBrand} •••• ${removing.cardLast4}` : removing.type} for ${removing.customerEmail || removing.customerPhone || 'this customer'}? The provider token will be revoked — active subscriptions using it will fail.`}
+          </p>
+        </Modal>
       )}
     </>
   );

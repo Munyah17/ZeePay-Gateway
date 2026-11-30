@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { getPlan, updatePlan } from '@/lib/services/subscription-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const updatePlanSchema = z.object({
   name: z.string().min(1).max(255).optional(),
@@ -34,7 +35,7 @@ export async function GET(
     return NextResponse.json(plan);
   } catch (error) {
     return NextResponse.json(
-      { error: 'Plan not found', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Plan not found', message: publicErrorMessage(error) },
       { status: 404 }
     );
   }
@@ -73,7 +74,7 @@ export async function PATCH(
   } catch (error) {
     console.error('Error updating plan:', error);
     return NextResponse.json(
-      { error: 'Failed to update plan', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to update plan', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -101,7 +102,7 @@ export async function DELETE(
   } catch (error) {
     console.error('Error deactivating plan:', error);
     return NextResponse.json(
-      { error: 'Failed to deactivate plan', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to deactivate plan', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

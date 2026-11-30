@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'crypto';
 import { processDueSubscriptions } from '@/lib/services/subscription-service';
+import { publicErrorMessage } from '@/lib/api/errors';
+
+function secretsEqual(a: string, b: string): boolean {
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
 
 /**
  * POST /api/v1/subscriptions/process-due
@@ -12,18 +20,18 @@ import { processDueSubscriptions } from '@/lib/services/subscription-service';
 export async function POST(request: NextRequest) {
   const authHeader = request.headers.get('authorization') || '';
   const token = authHeader.replace(/^Bearer\s+/i, '');
-  const cronSecret = process.env.CRON_SECRET || 'dev-cron-secret';
+  const cronSecret = process.env.CRON_SECRET;
 
-  // In production a missing CRON_SECRET would fall back to a known
-  // public value — this endpoint debits real money, so refuse to run.
-  if (process.env.NODE_ENV === 'production' && !process.env.CRON_SECRET) {
+  // This endpoint debits real money — refuse to run without an
+  // explicitly configured secret in ANY environment.
+  if (!cronSecret) {
     return NextResponse.json(
       { error: 'Misconfigured', message: 'CRON_SECRET is not set' },
       { status: 500 }
     );
   }
 
-  if (token !== cronSecret) {
+  if (!token || !secretsEqual(token, cronSecret)) {
     return NextResponse.json(
       { error: 'Unauthorized', message: 'Invalid or missing cron secret' },
       { status: 401 }
@@ -39,7 +47,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error processing due subscriptions:', error);
     return NextResponse.json(
-      { error: 'Failed to process subscriptions', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to process subscriptions', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

@@ -171,6 +171,7 @@ CREATE TABLE subscriptions (
   last_billed_at TIMESTAMP WITH TIME ZONE,
   consecutive_failures INTEGER NOT NULL DEFAULT 0,
   max_retries INTEGER NOT NULL DEFAULT 3, -- Failures before cancelling
+  locked_at TIMESTAMP WITH TIME ZONE, -- Billing-run claim; prevents concurrent double-charges
   start_date TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
   end_date TIMESTAMP WITH TIME ZONE, -- Optional subscription end
   cancelled_at TIMESTAMP WITH TIME ZONE,
@@ -188,6 +189,7 @@ CREATE TABLE subscription_charges (
   currency VARCHAR(3) NOT NULL,
   status VARCHAR(50) NOT NULL DEFAULT 'pending', -- pending, succeeded, failed
   attempt_number INTEGER NOT NULL DEFAULT 1,
+  billing_period TIMESTAMP WITH TIME ZONE, -- Which billing cycle this attempt belongs to (idempotency)
   error_message TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -323,6 +325,10 @@ CREATE INDEX idx_subscriptions_merchant_id ON subscriptions(merchant_id);
 CREATE INDEX idx_subscriptions_status ON subscriptions(status);
 CREATE INDEX idx_subscriptions_next_billing ON subscriptions(next_billing_date) WHERE status = 'active';
 CREATE INDEX idx_subscription_charges_subscription_id ON subscription_charges(subscription_id);
+CREATE INDEX idx_subscription_charges_dedupe ON subscription_charges(subscription_id, billing_period, attempt_number);
+CREATE INDEX idx_subscriptions_due ON subscriptions(status, next_billing_date);
+CREATE INDEX idx_subscriptions_merchant_status ON subscriptions(merchant_id, status);
+CREATE INDEX idx_payment_mandates_provider_reference ON payment_mandates(provider_reference);
 CREATE INDEX idx_payouts_merchant_id ON payouts(merchant_id);
 CREATE INDEX idx_payouts_status ON payouts(status);
 CREATE INDEX idx_payouts_external_reference ON payouts(external_reference);
@@ -588,3 +594,37 @@ ON CONFLICT (provider_id, method_code) DO NOTHING;
 INSERT INTO payment_methods (provider_id, method_code, display_name, supported_currencies, min_amount, is_active)
 SELECT id, 'zimswitch', 'ZimSwitch', '{USD,ZWG}', 0.01, true FROM payment_providers WHERE name = 'zimswitch'
 ON CONFLICT (provider_id, method_code) DO NOTHING;
+
+-- ============================================================
+-- Row Level Security: enable on ALL tables, ZERO policies.
+-- Default deny for anon/authenticated keys; all data access
+-- goes through the service_role key (supabaseAdmin) which
+-- bypasses RLS. Do NOT create permissive policies.
+-- ============================================================
+ALTER TABLE api_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE idempotency_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE merchant_provider_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE merchant_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE merchants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_mandates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_methods ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_providers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payouts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE refunds ENABLE ROW LEVEL SECURITY;
+ALTER TABLE settlement_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscription_charges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhook_deliveries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhook_endpoints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhook_events ENABLE ROW LEVEL SECURITY;
+
+-- RPC lockdown: trigger function is internal-only.
+REVOKE EXECUTE ON FUNCTION update_updated_at_column() FROM public;
+REVOKE EXECUTE ON FUNCTION update_updated_at_column() FROM anon;
+REVOKE EXECUTE ON FUNCTION update_updated_at_column() FROM authenticated;
+GRANT EXECUTE ON FUNCTION update_updated_at_column() TO service_role;
+

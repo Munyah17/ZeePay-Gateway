@@ -105,6 +105,7 @@ export class ZimSwitchProvider extends BasePaymentProvider {
     this.accessToken = (c.accessToken || c.apiKey || '') as string;
     this.baseUrl =
       (c.baseUrl as string) ||
+      process.env.ZIMSWITCH_BASE_URL ||
       (this.config.environment === 'live'
         ? 'https://live.zimswitchonline.co.zw/'
         : 'https://test.zimswitchonline.co.zw/');
@@ -407,7 +408,7 @@ export class ZimSwitchProvider extends BasePaymentProvider {
       return {
         id: uuidv4(),
         providerReference: linkId,
-        linkUrl: `https://test.zimswitchonline.co.zw/v1/paymentLinks/${linkId}`,
+        linkUrl: `${this.baseUrl}v1/paymentLinks/${linkId}`,
         status: 'active',
         amount: input.amount,
         currency: input.currency || 'USD',
@@ -481,7 +482,7 @@ export class ZimSwitchProvider extends BasePaymentProvider {
       return {
         id: uuidv4(),
         providerReference: linkId,
-        linkUrl: `https://test.zimswitchonline.co.zw/v1/paymentLinks/${linkId}`,
+        linkUrl: `${this.baseUrl}v1/paymentLinks/${linkId}`,
         status: 'active',
         amount: 0,
         currency: 'USD',

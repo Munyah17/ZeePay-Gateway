@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import StatusBadge from '@/components/StatusBadge';
-import { Modal, useToast, useConfirm } from '@/components/ui';
+import { Modal, useToast, useConfirm, ActionMenu } from '@/components/ui';
 import { usePersistentState } from '@/components/ui';
 import { exportJSON } from '@/lib/export';
 
@@ -33,7 +33,6 @@ export default function Invoices() {
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
   const [viewing, setViewing] = useState<Invoice | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Invoice | null>(null);
   const [form, setForm] = useState({ name: '', email: '', dueDate: '', currency: 'USD', notes: '' });
   const [formItems, setFormItems] = useState<InvoiceItem[]>([{ description: '', quantity: 1, unitPrice: 0 }]);
@@ -98,13 +97,11 @@ export default function Invoices() {
 
   const markPaid = (inv: Invoice) => {
     persist(invoices.map((i) => (i.id === inv.id ? { ...i, status: 'Paid', paidDate: new Date().toISOString().slice(0, 10) } : i)));
-    setMenuFor(null);
     toast(`${inv.id} marked as paid`);
   };
 
   const cancelInvoice = (inv: Invoice) => {
     persist(invoices.map((i) => (i.id === inv.id ? { ...i, status: 'Cancelled' } : i)));
-    setMenuFor(null);
     toast(`${inv.id} cancelled`, { tone: 'info' });
   };
 
@@ -371,45 +368,16 @@ export default function Invoices() {
                             <button className="btn btn-outline-primary" title="Send" onClick={() => sendInvoice(invoice)}>
                               <i className="bi bi-send"></i>
                             </button>
-                            <div className="position-relative">
-                              <button
-                                className="btn btn-outline-secondary"
-                                title="More"
-                                onClick={() => setMenuFor(menuFor === invoice.id ? null : invoice.id)}
-                              >
-                                <i className="bi bi-three-dots"></i>
-                              </button>
-                              {menuFor === invoice.id && (
-                                <ul className="dropdown-menu show" style={{ position: 'absolute', right: 0, zIndex: 1050 }}>
-                                  <li>
-                                    <button className="dropdown-item small" onClick={() => { markPaid(invoice); }}>
-                                      <i className="bi bi-check2-circle me-2"></i>Mark paid
-                                    </button>
-                                  </li>
-                                  <li>
-                                    <button
-                                      className="dropdown-item small"
-                                      onClick={() => { exportJSON(`invoice-${invoice.id}`, invoice); setMenuFor(null); toast('Invoice downloaded'); }}
-                                    >
-                                      <i className="bi bi-download me-2"></i>Download
-                                    </button>
-                                  </li>
-                                  <li>
-                                    <button className="dropdown-item small" onClick={() => cancelInvoice(invoice)}>
-                                      <i className="bi bi-x-circle me-2"></i>Cancel invoice
-                                    </button>
-                                  </li>
-                                  <li>
-                                    <button
-                                      className="dropdown-item small text-danger"
-                                      onClick={() => { setDeleting(invoice); setMenuFor(null); }}
-                                    >
-                                      <i className="bi bi-trash me-2"></i>Delete
-                                    </button>
-                                  </li>
-                                </ul>
-                              )}
-                            </div>
+                            <ActionMenu
+                              buttonClassName="btn btn-outline-secondary"
+                              ariaLabel="More actions"
+                              actions={[
+                                { label: 'Mark paid', icon: 'bi-check2-circle', onClick: () => markPaid(invoice) },
+                                { label: 'Download', icon: 'bi-download', onClick: () => { exportJSON(`invoice-${invoice.id}`, invoice); toast('Invoice downloaded'); } },
+                                { label: 'Cancel invoice', icon: 'bi-x-circle', onClick: () => cancelInvoice(invoice) },
+                                { label: 'Delete', icon: 'bi-trash3', tone: 'danger', divider: true, onClick: () => setDeleting(invoice) },
+                              ]}
+                            />
                           </div>
                         </td>
                       </tr>

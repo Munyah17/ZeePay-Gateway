@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, isErrorResponse } from '@/lib/auth/middleware';
 import { createPayout, listPayouts } from '@/lib/services/payout-service';
+import { rateLimit, rateLimitExceeded } from '@/lib/security/rate-limit';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const createPayoutSchema = z.object({
   serviceType: z.enum(['enterprise_cash_in', 'change_disbursement', 'merchant_to_subscriber']),
@@ -38,6 +40,13 @@ export async function POST(request: NextRequest) {
   }
 
   const { merchantId, environment } = authResult;
+
+  const rl = rateLimit(`payouts:${merchantId}`, 60, 60_000);
+  if (!rl.ok) {
+    const r = rateLimitExceeded(rl.retryAfterSec);
+    return NextResponse.json(r.body, { status: r.status, headers: r.headers });
+  }
+
   const body = await request.json();
   const validationResult = createPayoutSchema.safeParse(body);
 
@@ -63,7 +72,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error creating payout:', error);
     return NextResponse.json(
-      { error: 'Failed to create payout', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to create payout', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -101,7 +110,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing payouts:', error);
     return NextResponse.json(
-      { error: 'Failed to list payouts', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list payouts', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }

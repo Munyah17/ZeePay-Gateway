@@ -79,6 +79,7 @@ export class OPayProvider extends BasePaymentProvider {
 
     this.baseUrl =
       (c.baseUrl as string) ||
+      process.env.OPAY_BASE_URL ||
       (this.config.environment === 'live'
         ? 'https://api.opaycheckout.com'
         : 'https://sandbox.opaycheckout.com');

@@ -6,6 +6,7 @@ import {
   listSavedPaymentMethods,
 } from '@/lib/services/saved-payment-method-service';
 import { z } from 'zod';
+import { publicErrorMessage } from '@/lib/api/errors';
 
 const registerSchema = z.object({
   methodCode: z.string().min(1).default('zimswitch'),
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error registering payment method:', error);
     return NextResponse.json(
-      { error: 'Failed to register payment method', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to register payment method', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -106,7 +107,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error listing saved payment methods:', error);
     return NextResponse.json(
-      { error: 'Failed to list saved payment methods', message: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Failed to list saved payment methods', message: publicErrorMessage(error) },
       { status: 500 }
     );
   }
