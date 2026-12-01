@@ -105,7 +105,7 @@ export default function Home() {
         {/* ============ HERO (dark navy, static) ============ */}
         <section className="bg-[#17124a] text-white overflow-hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 lg:py-24">
-            <div className="grid lg:grid-cols-2 gap-14 items-center">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-14 items-center">
               {/* Left copy */}
               <div className="text-center lg:text-left">
                 <h1 className="text-4xl sm:text-5xl xl:text-[3.4rem] font-extrabold leading-[1.08] tracking-tight">
@@ -276,7 +276,7 @@ export default function Home() {
         {/* ============ SECTION: Accept every way Zimbabwe pays ============ */}
         <section className="py-16 sm:py-24 bg-white">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
               <div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold text-[#1a1650] leading-tight">
                   Accept every way Zimbabwe pays
@@ -354,7 +354,7 @@ export default function Home() {
                     </div>
                   </div>
                   {/* Method split */}
-                  <div className="flex items-center gap-4 mt-5 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-5 text-xs">
                     {[
                       { label: 'EcoCash', pct: '44%', dot: 'bg-emerald-500' },
                       { label: 'Cards', pct: '31%', dot: 'bg-indigo-500' },
@@ -376,7 +376,7 @@ export default function Home() {
         {/* ============ SECTION: Go live in hours (chat mock left, copy right) ============ */}
         <section className="py-16 sm:py-24 bg-[#f6f7fd]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
               {/* Left: dark card with chat mockup */}
               <div className="bg-[#1a1650] rounded-[2rem] p-6 sm:p-10 order-2 lg:order-1">
                 <div className="bg-indigo-600 rounded-2xl p-5 text-white">
@@ -470,7 +470,7 @@ export default function Home() {
         {/* ============ SECTION: Hub (merchants - ZeePay - customers) ============ */}
         <section className="py-16 sm:py-24 bg-[#f6f7fd] border-t border-gray-100">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid md:grid-cols-3 gap-10 md:gap-6 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-6 items-start">
               {/* Merchants panel */}
               <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8">
                 <div className="bg-indigo-600 rounded-xl p-4 text-white mb-4">
@@ -562,7 +562,7 @@ export default function Home() {
             </div>
 
             {/* Labels row */}
-            <div className="grid md:grid-cols-3 gap-10 md:gap-6 mt-8 text-center">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-6 mt-8 text-center">
               <div>
                 <h3 className="text-xl font-extrabold text-[#1a1650]">Merchants</h3>
                 <p className="mt-1 text-sm text-gray-600">Maximize conversions with expert help from our team.</p>
@@ -625,7 +625,7 @@ export default function Home() {
                 Use the ZeePay SDK to create a checkout session on your server
               </p>
             </div>
-            <div className="grid lg:grid-cols-2 gap-10 lg:gap-16 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-start">
               <div className="space-y-6 min-w-0">
                 {[
                   {
