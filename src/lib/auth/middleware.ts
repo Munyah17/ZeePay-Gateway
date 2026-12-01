@@ -71,6 +71,32 @@ export async function authenticateDashboard(
 }
 
 /**
+ * Authenticate either a dashboard session (Bearer JWT) or a merchant API key.
+ * Used by self-management routes (e.g. API keys) that must work for a
+ * merchant's first key before any API key exists.
+ */
+export async function authenticateMerchant(
+  request: NextRequest
+): Promise<AuthContext | NextResponse> {
+  const token = extractTokenFromHeader(request.headers.get('authorization'));
+  if (token) {
+    const payload = verifyToken(token);
+    if (!payload) {
+      return NextResponse.json(
+        { error: 'Invalid or expired token' },
+        { status: 401 }
+      );
+    }
+    return {
+      merchantId: payload.merchantId,
+      userId: payload.userId,
+      environment: 'live',
+    };
+  }
+  return authenticateApiKey(request);
+}
+
+/**
  * Helper to check if result is an error response
  */
 export function isErrorResponse(

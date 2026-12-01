@@ -15,6 +15,13 @@ X-API-Key: zp_live_<key>   # production
 - Secret keys are server-side only. Never embed them in a browser app, mobile app, or committed code.
 - The environment is derived from the key itself — a `zp_test_` key can never charge a real wallet.
 
+### Getting keys programmatically
+
+- `POST /auth/register` — merchant signup (name, businessName, email, password). Returns `{ user, merchant, token, apiKey }`; `apiKey` is a ready-to-use `zp_test_` key shown once.
+- `POST /auth/login` — `{ email, password }` → `{ user, merchant, token }` (dashboard JWT, 7d).
+- `GET /api-keys` — list your keys (safe metadata only). `POST /api-keys` — `{ "environment": "test" | "live" }` → new key shown once. `DELETE /api-keys/{prefix}` — revoke.
+- These three endpoints accept either `X-API-Key` or `Authorization: Bearer <dashboard JWT>`.
+
 ## Conventions
 
 - Base URL: `https://api.zeepay.co.zw/v1`

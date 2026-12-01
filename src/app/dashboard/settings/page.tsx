@@ -56,6 +56,8 @@ export default function SettingsPage() {
   const [showNewKeyModal, setShowNewKeyModal] = useState(false);
   const [newKeyEnvironment, setNewKeyEnvironment] = useState<'test' | 'live'>('test');
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+  const [keysAuthError, setKeysAuthError] = useState<string | null>(null);
+  const [connectKeyInput, setConnectKeyInput] = useState('');
   const [showWebhookModal, setShowWebhookModal] = useState(false);
   const [webhookForm, setWebhookForm] = useState({ url: '', events: 'payment.succeeded, payment.failed' });
 
@@ -83,12 +85,54 @@ export default function SettingsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
+  const getApiKey = () => localStorage.getItem('zeepay_api_key') || '';
+  const getToken = () => localStorage.getItem('zeepay_token') || '';
+  const authHeaders = (): Record<string, string> => {
+    const token = getToken();
+    if (token) return { Authorization: `Bearer ${token}` };
+    const key = getApiKey();
+    return key ? { 'x-api-key': key } : {};
+  };
+  const hasCredential = () => !!(getToken() || getApiKey());
+
+  const fetchApiKeys = async () => {
+    if (!hasCredential()) {
+      setApiKeys([]);
+      setKeysAuthError('no-credential');
+      return;
+    }
+    const res = await fetch('/api/v1/api-keys', { headers: authHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setApiKeys([]);
+      setKeysAuthError(data.error || data.message || 'Failed to load API keys');
+      return;
+    }
+    setKeysAuthError(null);
+    setApiKeys(
+      (data.data || []).map(
+        (k: {
+          id: string;
+          keyPrefix: string;
+          environment: 'test' | 'live';
+          isActive: boolean;
+          lastUsedAt?: string;
+          createdAt: string;
+        }) => ({
+          id: k.id,
+          keyPrefix: k.keyPrefix,
+          environment: k.environment,
+          isActive: k.isActive,
+          lastUsedAt: k.lastUsedAt,
+          createdAt: k.createdAt,
+        })
+      )
+    );
+  };
+
   const fetchSettings = async () => {
     try {
-      setApiKeys([
-        { id: '1', keyPrefix: 'zp_test_1234', environment: 'test', isActive: true, lastUsedAt: '2026-10-19T10:00:00Z', createdAt: '2026-10-01T00:00:00Z' },
-        { id: '2', keyPrefix: 'zp_live_5678', environment: 'live', isActive: true, createdAt: '2026-10-10T00:00:00Z' },
-      ]);
+      await fetchApiKeys();
 
       setWebhooks([
         { id: '1', url: 'https://myapp.com/webhooks/zeepay', events: ['payment.succeeded', 'payment.failed'], isActive: true, createdAt: '2026-10-05T00:00:00Z' },
@@ -102,33 +146,50 @@ export default function SettingsPage() {
 
   const handleGenerateKey = async () => {
     try {
-      const mockKey = `zp_${newKeyEnvironment}_${Math.random().toString(36).substring(2, 15)}${Math.random().toString(36).substring(2, 15)}`;
-      setGeneratedKey(mockKey);
+      const res = await fetch('/api/v1/api-keys', {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ environment: newKeyEnvironment }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(data.error || data.message || 'Failed to generate API key', { tone: 'danger' });
+        return;
+      }
+      setGeneratedKey(data.data.key);
       setApiKeys((prev) => [
         {
-          id: String(Date.now()),
-          keyPrefix: mockKey.slice(0, 12),
-          environment: newKeyEnvironment,
+          id: data.data.keyPrefix,
+          keyPrefix: data.data.keyPrefix,
+          environment: data.data.environment,
           isActive: true,
           createdAt: new Date().toISOString(),
         },
         ...prev,
       ]);
       setShowNewKeyModal(false);
-      toast('API key generated');
-    } catch (error) {
-      console.error('Failed to generate API key:', error);
+      toast('API key generated — copy it now, it won\'t be shown again');
+    } catch {
+      toast('Failed to generate API key', { tone: 'danger' });
     }
   };
 
-  const toggleKey = (id: string) => {
-    setApiKeys((prev) => prev.map((k) => (k.id === id ? { ...k, isActive: !k.isActive } : k)));
-    toast('Key status updated');
-  };
-
-  const deleteKey = (id: string) => {
-    setApiKeys((prev) => prev.filter((k) => k.id !== id));
-    toast('API key deleted', { tone: 'info' });
+  const revokeKey = async (key: ApiKey) => {
+    try {
+      const res = await fetch(`/api/v1/api-keys/${encodeURIComponent(key.keyPrefix)}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast(data.error || 'Failed to revoke key', { tone: 'danger' });
+        return;
+      }
+      setApiKeys((prev) => prev.map((k) => (k.id === key.id ? { ...k, isActive: false } : k)));
+      toast('API key revoked', { tone: 'info' });
+    } catch {
+      toast('Failed to revoke key', { tone: 'danger' });
+    }
   };
 
   const addWebhook = () => {
@@ -339,6 +400,46 @@ export default function SettingsPage() {
         <>
           {activeTab === 'api-keys' && (
             <div className="space-y-4">
+              {keysAuthError === 'no-credential' && (
+                <div className="card border-primary">
+                  <div className="card-body">
+                    <h6 className="card-title">Connect your API key</h6>
+                    <p className="small text-muted mb-3">
+                      Paste a ZeePay API key (<code>zp_test_…</code> or <code>zp_live_…</code>)
+                      to manage your keys. New merchants receive a test key at registration.
+                    </p>
+                    <div className="d-flex gap-2 flex-wrap">
+                      <input
+                        type="password"
+                        className="form-control form-control-sm flex-grow-1"
+                        style={{ maxWidth: 420 }}
+                        placeholder="zp_test_…"
+                        value={connectKeyInput}
+                        onChange={(e) => setConnectKeyInput(e.target.value)}
+                      />
+                      <button
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          const key = connectKeyInput.trim();
+                          if (!key) return;
+                          localStorage.setItem('zeepay_api_key', key);
+                          setApiKeyInput(key);
+                          setConnectKeyInput('');
+                          fetchApiKeys();
+                        }}
+                      >
+                        Connect
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {keysAuthError && keysAuthError !== 'no-credential' && (
+                <div className="alert alert-warning" role="alert">
+                  <i className="bi bi-exclamation-triangle me-2"></i>
+                  {keysAuthError}
+                </div>
+              )}
               {generatedKey && (
                 <div className="alert alert-info" role="alert">
                   <h6 className="alert-heading">API Key Generated</h6>
@@ -368,12 +469,14 @@ export default function SettingsPage() {
               <div className="card">
                 <div className="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                   <h5 className="card-title mb-0">API Keys</h5>
-                  <button
-                    onClick={() => setShowNewKeyModal(true)}
-                    className="btn btn-primary btn-sm"
-                  >
-                    <i className="bi bi-plus-lg me-1"></i> Generate New Key
-                  </button>
+                  {keysAuthError !== 'no-credential' && (
+                    <button
+                      onClick={() => setShowNewKeyModal(true)}
+                      className="btn btn-primary btn-sm"
+                    >
+                      <i className="bi bi-plus-lg me-1"></i> Generate New Key
+                    </button>
+                  )}
                 </div>
                 <div className="card-body">
                   <div className="list-group list-group-flush">
@@ -392,22 +495,17 @@ export default function SettingsPage() {
                         </div>
                         <div className="d-flex align-items-center gap-2">
                           <span className={`badge ${key.isActive ? 'bg-success' : 'bg-secondary'}`}>
-                            {key.isActive ? 'Active' : 'Inactive'}
+                            {key.isActive ? 'Active' : 'Revoked'}
                           </span>
-                          <button
-                            className="btn btn-outline-secondary btn-sm"
-                            title={key.isActive ? 'Deactivate' : 'Activate'}
-                            onClick={() => toggleKey(key.id)}
-                          >
-                            <i className={`bi ${key.isActive ? 'bi-pause' : 'bi-play'}`}></i>
-                          </button>
-                          <button
-                            className="btn btn-outline-danger btn-sm"
-                            title="Delete"
-                            onClick={() => deleteKey(key.id)}
-                          >
-                            <i className="bi bi-trash"></i>
-                          </button>
+                          {key.isActive && (
+                            <button
+                              className="btn btn-outline-danger btn-sm"
+                              title="Revoke key"
+                              onClick={() => revokeKey(key)}
+                            >
+                              <i className="bi bi-trash"></i>
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/database/client';
 import { hashPassword } from '@/lib/auth/password';
 import { generateToken } from '@/lib/auth/jwt';
+import { generateApiKey } from '@/lib/auth/api-keys';
 import {
   scanSignup,
   recordSignupSignals,
@@ -140,11 +141,21 @@ export async function POST(request: NextRequest) {
       role: 'admin',
     });
 
+    // Bootstrap: every new merchant starts with a test API key so the
+    // dashboard/API is usable immediately. Returned once — hash only is stored.
+    let apiKey: string | null = null;
+    try {
+      apiKey = await generateApiKey(merchantId, 'test');
+    } catch (keyError) {
+      console.error('Initial API key generation failed:', keyError);
+    }
+
     return NextResponse.json(
       {
         user: { id: userId, email: input.email, name: input.name, role: 'admin' },
         merchant: { id: merchantId, businessName: input.businessName, status: 'pending' },
         token,
+        apiKey,
       },
       { status: 201 }
     );

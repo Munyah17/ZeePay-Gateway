@@ -37,6 +37,10 @@ security:
   - ApiKeyAuth: []
 
 tags:
+  - name: Auth
+    description: Merchant registration and dashboard login
+  - name: API Keys
+    description: API key lifecycle management
   - name: Payments
     description: Payment operations
   - name: Refunds
@@ -53,6 +57,166 @@ tags:
     description: Merchant product catalogue — ZeePay as back store
 
 paths:
+  /auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Register a merchant account
+      description: Creates a merchant, an admin user, and a fraud-screened account. Returns a dashboard JWT and an initial test API key (shown once).
+      operationId: registerMerchant
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, businessName, email, password]
+              properties:
+                name: { type: string }
+                businessName: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                password: { type: string, minLength: 8 }
+                nationalId: { type: string }
+                deviceFingerprint: { type: string }
+      responses:
+        '201':
+          description: Merchant registered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { type: object }
+                  merchant: { type: object }
+                  token: { type: string, description: Dashboard JWT (7d) }
+                  apiKey: { type: string, description: Initial test API key — store it now }
+        '400': { description: Bad request — invalid input }
+        '403':
+          description: Registration flagged for fraud review
+        '429': { description: Rate limited }
+
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Log in a merchant user
+      description: Exchanges email + password for a dashboard JWT (7d). Email is matched case-insensitively across merchant users.
+      operationId: loginMerchant
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { type: object }
+                  merchant: { type: object }
+                  token: { type: string }
+        '400': { description: Bad request — invalid input }
+        '401': { description: Unauthorized — missing or invalid credentials }
+        '429': { description: Rate limited }
+
+  /api-keys:
+    get:
+      tags:
+        - API Keys
+      summary: List API keys
+      description: Lists the merchant's API keys (safe metadata only — hashes are never exposed). Accepts X-API-Key or a dashboard Bearer JWT.
+      operationId: listApiKeys
+      responses:
+        '200':
+          description: API keys
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        keyPrefix: { type: string }
+                        environment: { type: string, enum: [test, live] }
+                        isActive: { type: boolean }
+                        lastUsedAt: { type: string, format: date-time, nullable: true }
+                        createdAt: { type: string, format: date-time }
+        '401': { description: Unauthorized — missing or invalid credentials }
+    post:
+      tags:
+        - API Keys
+      summary: Create an API key
+      description: Generates a new API key. The plaintext key is returned ONCE — only the bcrypt hash is stored.
+      operationId: createApiKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [environment]
+              properties:
+                environment: { type: string, enum: [test, live] }
+      responses:
+        '201':
+          description: API key created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      key: { type: string, description: Plaintext key — shown once }
+                      keyPrefix: { type: string }
+                      environment: { type: string, enum: [test, live] }
+        '400': { description: Bad request — invalid input }
+        '401': { description: Unauthorized — missing or invalid credentials }
+        '429': { description: Rate limited }
+
+  /api-keys/{prefix}:
+    delete:
+      tags:
+        - API Keys
+      summary: Revoke an API key
+      description: Deactivates a key by its prefix. Scoped to the authenticated merchant.
+      operationId: revokeApiKey
+      parameters:
+        - name: prefix
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Key revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      revoked: { type: boolean }
+        '400': { description: Bad request — invalid input }
+        '401': { description: Unauthorized — missing or invalid credentials }
+
   /payments:
     post:
       tags:
