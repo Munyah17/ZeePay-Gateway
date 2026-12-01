@@ -1,19 +1,22 @@
 const isProd = process.env.NODE_ENV === 'production';
+// `next build` collects page data with NODE_ENV=production — secret
+// validation must not fail the build; it runs at request time instead.
+const isBuildPhase = process.env.NEXT_PHASE === 'phase-production-build';
 
 /**
  * Resolve a secret env var. In production the variable MUST be set to
- * a real value — dev placeholders and missing vars fail fast at boot
- * rather than silently shipping 'dev-secret-change-in-production'.
+ * a real value — dev placeholders and missing vars fail fast at
+ * runtime rather than silently shipping 'dev-secret-change-in-production'.
+ * During `next build` the check is skipped so CI/Vercel builds succeed;
+ * missing secrets surface on the first real request instead.
  */
 function secret(name: string, devFallback: string): string {
   const value = process.env[name];
-  if (isProd) {
-    if (!value || /dev-|placeholder|change-in-production/i.test(value)) {
-      throw new Error(
-        `Environment variable ${name} must be set to a real secret in production`
-      );
-    }
-    return value;
+  const invalid = !value || /dev-|placeholder|change-in-production/i.test(value);
+  if (isProd && !isBuildPhase && invalid) {
+    throw new Error(
+      `Environment variable ${name} must be set to a real secret in production`
+    );
   }
   return value || devFallback;
 }
